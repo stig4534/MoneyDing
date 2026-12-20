@@ -1,0 +1,95 @@
+package com.autoledgermy.app.parser
+
+import com.autoledgermy.app.data.Categories
+import com.autoledgermy.app.data.MerchantRule
+import com.autoledgermy.app.data.TransactionType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BankNotificationParserTest {
+
+    @Test
+    fun parsesTngCoffeePayment() {
+        val res = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Payment Successful",
+            text = "You have successfully paid RM 12.90 to ZUS COFFEE BUKIT BINTANG. Tap to view details.",
+            userRules = emptyList()
+        )
+        assertTrue(res is ParseResult.Success)
+        val tx = (res as ParseResult.Success).tx
+        assertEquals(1290L, tx.amountCents)
+        assertEquals(TransactionType.EXPENSE, tx.type)
+        assertEquals(Categories.DRINKS.id, tx.categoryId)
+        assertEquals("ZUS COFFEE BUKIT BINTANG", tx.merchant)
+    }
+
+    @Test
+    fun parsesMaybankDuitNowFood() {
+        val res = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "DuitNow QR",
+            text = "Successful payment of RM 16.50 to RESTORAN NASI LEMAK ANTARABANGSA via DuitNow.",
+            userRules = emptyList()
+        )
+        assertTrue(res is ParseResult.Success)
+        val tx = (res as ParseResult.Success).tx
+        assertEquals(1650L, tx.amountCents)
+        assertEquals(TransactionType.EXPENSE, tx.type)
+        assertEquals(Categories.FOOD.id, tx.categoryId)
+    }
+
+    @Test
+    fun marksMaybankTopUpToTngAsTransferToPreventDoubleCounting() {
+        val res = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Transfer Successful",
+            text = "Successful payment of RM 100.00 to TNG DIGITAL SDN BHD via DuitNow.",
+            userRules = emptyList()
+        )
+        assertTrue(res is ParseResult.Success)
+        val tx = (res as ParseResult.Success).tx
+        assertEquals(TransactionType.TRANSFER, tx.type)
+        assertEquals(Categories.TRANSFER.id, tx.categoryId)
+    }
+
+    @Test
+    fun ignoresOtpAndPromoAlerts() {
+        val otp = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Secure2u",
+            text = "Tap to approve payment of RM 250.00 at SHOPEE.",
+            userRules = emptyList()
+        )
+        assertTrue(otp is ParseResult.Ignored)
+
+        val promo = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Flash Sale",
+            text = "Win up to RM 888 cashback voucher today!",
+            userRules = emptyList()
+        )
+        assertTrue(promo is ParseResult.Ignored)
+    }
+
+    @Test
+    fun userLearnedRuleOverridesBuiltInCategory() {
+        val customRules = listOf(MerchantRule(1, "kedai pak ali", Categories.GROCERIES.id))
+        val res = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Payment Successful",
+            text = "You have successfully paid RM 23.40 to KEDAI PAK ALI.",
+            userRules = customRules
+        )
+        assertTrue(res is ParseResult.Success)
+        val tx = (res as ParseResult.Success).tx
+        assertEquals(Categories.GROCERIES.id, tx.categoryId)
+    }
+}

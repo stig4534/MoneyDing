@@ -1,0 +1,25 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+
+# Signing keys & secrets (NEVER commit)
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Compiled APKs & personal financial exports
+*.apk
+*.aab
+*.pdf
+*.xlsx
+*.xls
+*.csv
+*.json
+!app/google-services.json.example

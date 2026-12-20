@@ -1,0 +1,282 @@
+package com.autoledgermy.app.parser
+
+import com.autoledgermy.app.data.Categories
+import com.autoledgermy.app.data.MerchantRule
+import com.autoledgermy.app.data.TransactionType
+import java.util.Locale
+import kotlin.math.roundToLong
+
+data class ParsedTransaction(
+    val amountCents: Long,
+    val type: TransactionType,
+    val merchant: String,
+    val categoryId: String,
+    val dedupKey: String
+)
+
+sealed class ParseResult {
+    data class Success(val tx: ParsedTransaction) : ParseResult()
+    data class Ignored(val reason: String) : ParseResult()
+}
+
+object BankNotificationParser {
+
+    // 明显属于 OTP / 验证码 / 营销广告 / 审批弹窗的关键词
+    private val ignoreKeywords = listOf(
+        "otp", "tac", "secure2u", "verification code", "one-time password", "one time password",
+        "approve or reject", "tap to approve", "authorise", "authorize", "security alert",
+        "login detected", "new login", "logged in", "password", "pin changed",
+        "promo", "promotion", "voucher", "win up to", "stand a chance", "lucky draw",
+        "cashback up to", "enjoy up to", "limited time", "flash sale", "exclusive deal",
+        "refer a friend", "invite friends", "earn up to", "get up to", "rebate up to",
+        "reminder to pay", "bill is due", "statement is ready", "e-statement", "estatement"
+    )
+
+    // 内部充值/转账去重关键词（例如 Maybank 给 TNG 充值，或 TNG 自身显示 Reload）
+    private val transferKeywords = listOf(
+        "reload", "top up", "top-up", "topup", "auto-reload", "auto reload",
+        "go+", "goplus", "own account", "own a/c", "self transfer", "between own",
+        "credit card payment", "card repayment", "ewallet reload", "wallet reload",
+        "tambah nilai"
+    )
+
+    // 当 Maybank 给这些目标付款时，视为给电子钱包充值（防双重计算）
+    private val ewalletReloadMerchants = listOf(
+        "tng digital", "touch 'n go", "touch n go", "tng ewallet", "tngd",
+        "grabpay", "boost wallet", "shopeepay", "bigpay", "mae wallet"
+    )
+
+    private val incomeKeywords = listOf(
+        "received", "you've received", "you have received", "credited",
+        "refund", "refunded", "cashback", "money received", "duitnow received",
+        "salary", "dividend", "interest", "earnings", "diterima", "dikreditkan"
+    )
+
+    private val expenseKeywords = listOf(
+        "paid", "payment", "spent", "you've spent", "you have spent",
+        "deducted", "debited", "purchase", "charged", "sent", "transferred",
+        "duitnow qr", "duitnow", "bill payment", "auto debit", "direct debit",
+        "dibayar", "pembayaran", "tolak", "bayaran", "transaction of", "pay"
+    )
+
+    // 匹配 RM 12.50 / RM12.50 / MYR 1,234.50 / RM 20
+    private val amountRegex = Regex(
+        """(?i)(?:RM|MYR)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"""
+    )
+
+    // 常见商户提取正则（按优先级尝试）
+    private val merchantPatterns = listOf(
+        // "paid RM 15.50 to ZUS COFFEE via DuitNow."
+        Regex("""(?i)(?:paid|payment|transferred|sent)\s+(?:of\s+)?(?:RM|MYR)\s*[0-9,.]+\s+(?:to|at|for)\s+([^.!?\n]+)"""),
+        // "RM 15.50 was spent at 99 SPEEDMART on 12 Dec"
+        Regex("""(?i)(?:spent|charged|deducted|debited|used|purchase[d]?)\s+(?:at|to|for|with|on)\s+([^.!?\n]+)"""),
+        // "received RM 50.00 from JOHN DOE via DuitNow"
+        Regex("""(?i)received\s+(?:RM|MYR)\s*[0-9,.]+\s+from\s+([^.!?\n]+)"""),
+        // "to MERCHANT NAME" / "at MERCHANT NAME" 兜底
+        Regex("""(?i)\b(?:to|at|from)\s+([A-Za-z0-9][A-Za-z0-9 &'\-./()]{1,48})""")
+    )
+
+    // 清洗商户名尾部噪音
+    private val merchantTrailingNoise = Regex(
+        """(?i)\s*(?:via\s+duitnow.*|via\s+qr.*|using\s+.*|with\s+.*|on\s+\d{1,2}\s+[a-z]{3}.*|on\s+\d{1,2}/\d{1,2}.*|at\s+\d{1,2}:\d{2}.*|tap\s+to\s+.*|ref(?:erence)?\s*(?:no|id)?.*|successful(?:ly)?\.?|is\s+successful.*)$"""
+    )
+
+    // 马来西亚本地高频商户与中英马关键词分类词库
+    private val builtInCategoryKeywords: List<Pair<String, List<String>>> = listOf(
+        Categories.DRINKS.id to listOf(
+            "zus", "starbucks", "chagee", "tealive", "mixue", "gong cha", "koi",
+            "gigi coffee", "kenangan", "coffee bean", "san francisco coffee",
+            "bask bear", "luckin", "boost juice", "lkao", "chicha", "the alley",
+            "daboba", "xing fu tang", "black whale", "cafe", "coffee", "kopi",
+            "tea", "bubble", "boba", "beutea", "bingxue", "ai-cha", "aicha", "奶茶", "咖啡"
+        ),
+        Categories.FOOD.id to listOf(
+            "mcdonald", "mcd", "kfc", "burger king", "pizza hut", "domino", "subway",
+            "nando", "texas chicken", "marrybrown", "secret recipe", "oriental kopi",
+            "oldtown", "papparich", "madam kwan", "din tai fung", "hai di lao", "haidilao",
+            "sushi king", "sushi zanmai", "sukiya", "yoshinoya", "ramen", "ichiban",
+            "kenny rogers", "chicken rice", "nasi lemak", "nasi kandar", "mamak",
+            "kopitiam", "restoran", "restaurant", "kedai makan", "foodpanda", "grabfood",
+            "shopeefood", "bakery", "rotiboy", "lavender", "rt pastry", "bake",
+            "steamboat", "bbq", "mookata", "hawker", "food court", "canteen", "bistro",
+            "kitchen", "noodle", "mee", "laksa", "dim sum", "curry", "ayam", "satay",
+            "chicking", "4fingers", "kyochon", "myburgerlab", "woodfire", "familymart oden",
+            "餐", "饭", "面", "茶室", "火锅", "烧烤", "小吃", "外卖"
+        ),
+        Categories.GROCERIES.id to listOf(
+            "99 speedmart", "speedmart", "kk super", "kk mart", "7-eleven", "7 eleven",
+            "familymart", "family mart", "mynews", "cu mart", "emart", "lotus", "tesco",
+            "jaya grocer", "village grocer", "aeon", "giant", "mydin", "econsave",
+            "nsk", "tf value", "hero market", "cold storage", "ben's independent",
+            "mercato", "big grocer", "mr.diy", "mr diy", "mr.dollar", "daiso", "eco-shop",
+            "eco shop", "ninso", "watsons", "guardian", "mart", "mini market", "pasar",
+            "supermarket", "grocer", "fresh", "超市", "便利店", "百货", "日用"
+        ),
+        Categories.TRANSPORT.id to listOf(
+            "grab", "airasia ride", "maxim", "indrive", "petronas", "shell", "bhp",
+            "caltex", "petron", "setel", "toll", "rfid", "plus", "ldp", "sprint",
+            "duke", "mex", "kesas", "smart tunnel", "parking", "park", "jomparking",
+            "flexi parking", "smart selangor", "rapidkl", "ktm", "erl", "klia",
+            "lrt", "mrt", "monorail", "bus", "lalamove", "pos laju", "j&t", "ninja van",
+            "car wash", "workshop", "tyre", "service centre", "petrol", "fuel", "油站", "打油", "停车", "过路费"
+        ),
+        Categories.BILLS.id to listOf(
+            "tnb", "tenaga nasional", "air selangor", "syabas", "indah water", "iwk",
+            "unifi", "tm ", "telekom", "maxis", "hotlink", "celcom", "digi", "celcomdigi",
+            "u mobile", "umobile", "yes 5g", "time dotcom", "time internet", "astro",
+            "coway", "cuckoo", "insurance", "prudential", "aia", "great eastern",
+            "allianz", "etiqa", "takaful", "jompay", "bill", "postpaid", "prepaid",
+            "broadband", "水费", "电费", "电话费", "网费", "账单", "保险"
+        ),
+        Categories.SHOPPING.id to listOf(
+            "shopee", "lazada", "tiktok", "taobao", "temu", "shein", "amazon",
+            "uniqlo", "h&m", "zara", "padini", "brands outlet", "cotton on", "nike",
+            "adidas", "skechers", "decathlon", "ikea", "harvey norman", "senheng",
+            "courts", "machines", "switch", "apple", "samsung", "xiaomi", "popular",
+            "kinokuniya", "mph", "sephora", "bath & body", "muji", "kaison", "sports direct",
+            "jd sports", "shopping", "mall", "boutique", "store", "网购", "购物", "衣服", "鞋"
+        ),
+        Categories.ENTERTAINMENT.id to listOf(
+            "gsc", "golden screen", "tgv", "mbo", "dadi cinema", "cinema", "movie",
+            "spotify", "netflix", "youtube", "disney", "iqiyi", "viu", "steam",
+            "playstation", "psn", "nintendo", "xbox", "riot", "codashop", "razer gold",
+            "google play", "app store", "karaoke", "red box", "loud speaker", "bowling",
+            "sunway lagoon", "genting", "ticket", "concert", "gym", "fitness", "anytime fitness",
+            "celebrity fitness", "badminton", "pickleball", "电影", "游戏", "娱乐", "健身", "羽毛球"
+        ),
+        Categories.HEALTH.id to listOf(
+            "clinic", "klinik", "hospital", "medical", "dental", "dentist", "pergigian",
+            "pharmacy", "farmasi", "caring", "big pharmacy", "alpro", "aa pharmacy",
+            "health lane", "sunway medical", "gleneagles", "pantai", "kpj", "columbia asia",
+            "doctor", "physio", "optical", "focus point", "mog", "owndays", "眼镜", "诊所", "药房", "医院"
+        ),
+        Categories.HOUSING.id to listOf(
+            "rent", "rental", "sewa", "condo", "residence", "jmb", "management office",
+            "maintenance fee", "sinking fund", "cukai pintu", "cukai tanah", "assessment",
+            "hardware", "plumber", "aircond", "laundry", "dobi", "房租", "管理费", "洗衣"
+        )
+    )
+
+    fun parse(
+        packageName: String,
+        sourceName: String,
+        title: String,
+        text: String,
+        userRules: List<MerchantRule>
+    ): ParseResult {
+        val combined = listOf(title.trim(), text.trim()).filter { it.isNotEmpty() }.joinToString(" - ")
+        if (combined.isBlank()) return ParseResult.Ignored("空通知")
+
+        val lower = combined.lowercase(Locale.ROOT)
+
+        // 1. 拦截 OTP / 验证码 / 广告 / 账单提醒
+        for (kw in ignoreKeywords) {
+            if (lower.contains(kw)) {
+                return ParseResult.Ignored("拦截非消费通知($kw)")
+            }
+        }
+
+        // 2. 提取 RM 金额
+        val amountMatch = amountRegex.find(combined)
+            ?: return ParseResult.Ignored("未检测到 RM 金额")
+        val rawNum = amountMatch.groupValues[1].replace(",", "")
+        val amountDouble = rawNum.toDoubleOrNull()
+            ?: return ParseResult.Ignored("金额格式无效")
+        val amountCents = (amountDouble * 100.0).roundToLong()
+        if (amountCents <= 0L) return ParseResult.Ignored("金额为 0")
+
+        // 3. 判断交易类型（转账充值 / 收入 / 支出）
+        val isTransferText = transferKeywords.any { lower.contains(it) }
+        val isIncomeText = incomeKeywords.any { lower.contains(it) }
+        val isExpenseText = expenseKeywords.any { lower.contains(it) }
+
+        val merchant = extractMerchant(title, text, sourceName)
+        val merchantLower = merchant.lowercase(Locale.ROOT)
+        val isEwalletReloadFromBank =
+            sourceName != "TNG" && ewalletReloadMerchants.any { merchantLower.contains(it) || lower.contains(it) }
+
+        val type = when {
+            isTransferText || isEwalletReloadFromBank -> TransactionType.TRANSFER
+            isIncomeText && !isExpenseText -> TransactionType.INCOME
+            isExpenseText -> TransactionType.EXPENSE
+            // 如果通知既包含 RM 金额又来自目标支付 App，且未被广告规则拦截，兜底按支出记录并允许用户修正
+            else -> TransactionType.EXPENSE
+        }
+
+        // 4. 智能分类（优先用户自学习规则 -> 内置大马商户词库 -> 兜底分类）
+        val categoryId = when (type) {
+            TransactionType.TRANSFER -> Categories.TRANSFER.id
+            TransactionType.INCOME -> Categories.INCOME.id
+            TransactionType.EXPENSE -> classifyExpense(merchant, combined, userRules)
+        }
+
+        val dedupKey = "${packageName}|${amountCents}|${merchantLower.take(24)}|${type.name}"
+        return ParseResult.Success(
+            ParsedTransaction(
+                amountCents = amountCents,
+                type = type,
+                merchant = merchant,
+                categoryId = categoryId,
+                dedupKey = dedupKey
+            )
+        )
+    }
+
+    fun classifyExpense(
+        merchant: String,
+        fullText: String,
+        userRules: List<MerchantRule>
+    ): String {
+        val target = "$merchant $fullText".lowercase(Locale.ROOT)
+
+        // 1. 优先匹配用户自己教过的规则（按关键词长度降序）
+        for (rule in userRules) {
+            val kw = rule.keyword.trim().lowercase(Locale.ROOT)
+            if (kw.isNotEmpty() && target.contains(kw)) {
+                return rule.categoryId
+            }
+        }
+
+        // 2. 匹配内置马来西亚高频商户关键词
+        for ((catId, keywords) in builtInCategoryKeywords) {
+            if (keywords.any { target.contains(it) }) {
+                return catId
+            }
+        }
+
+        return Categories.OTHER.id
+    }
+
+    private fun extractMerchant(title: String, text: String, sourceName: String): String {
+        val candidates = listOf(text, "$title $text")
+        for (input in candidates) {
+            for (pattern in merchantPatterns) {
+                val m = pattern.find(input)
+                if (m != null) {
+                    val cleaned = cleanMerchantName(m.groupValues[1])
+                    if (cleaned.length >= 2) return cleaned
+                }
+            }
+        }
+
+        // 若正文没抽出具体商户名，检查标题是否本身就是商户名（排除泛泛的 "Payment Successful" 等标题）
+        val cleanedTitle = cleanMerchantName(title)
+        val genericTitles = listOf(
+            "payment", "successful", "transaction", "duitnow", "mae", "maybank",
+            "touch 'n go", "tng", "ewallet", "transfer", "reload", "alert", "notification"
+        )
+        if (cleanedTitle.length >= 2 && genericTitles.none { cleanedTitle.lowercase(Locale.ROOT).contains(it) }) {
+            return cleanedTitle
+        }
+
+        return "$sourceName 消费"
+    }
+
+    private fun cleanMerchantName(raw: String): String {
+        var s = raw.trim()
+        s = merchantTrailingNoise.replace(s, "")
+        s = s.trim(' ', '.', ',', '-', ':', ';', '(', ')')
+        s = s.replace(Regex("""\s{2,}"""), " ")
+        return s.take(40)
+    }
+}
