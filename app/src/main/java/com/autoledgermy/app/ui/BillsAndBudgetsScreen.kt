@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoledgermy.app.data.BillCycle
@@ -192,22 +193,25 @@ fun BillsAndBudgetsScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = dueBadgeBg
+                            color = dueBadgeBg,
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
                             Text(
                                 text = dueBadgeText,
                                 color = dueBadgeColor,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
-
+                        Spacer(modifier = Modifier.weight(1f))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SecondaryBtn(tr("Test", "测试", "Uji"), { onPreviewBillReminder(bill) })
                             if (!status.isPaidThisPeriod) {
@@ -467,12 +471,15 @@ private fun RecurringBillEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     BillCycle.entries.forEach { c ->
                         FilterChip(
                             selected = cycle == c,
                             onClick = { cycle = c },
-                            label = { Text(L10n.cycleLabel(c, lang)) }
+                            label = { ChipText(L10n.cycleLabel(c, lang)) }
                         )
                     }
                 }

@@ -562,18 +562,23 @@ private fun HeroBalanceCard(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = tr("Month ${formatRM(thisMonth.expenseCents)}", "本月 ${formatRM(thisMonth.expenseCents)}", "Bulan ${formatRM(thisMonth.expenseCents)}"),
                         color = semantic.heroContent,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = tr("Budget ${formatRM(limit)} · ${(ratio * 100).toInt()}%", "预算 ${formatRM(limit)} · ${(ratio * 100).toInt()}%", "Bajet ${formatRM(limit)} · ${(ratio * 100).toInt()}%"),
                         color = semantic.heroMuted,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 LinearProgressIndicator(
@@ -636,6 +641,7 @@ private fun HeroBalanceCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PermissionBanner(
     listenerEnabled: Boolean,
@@ -670,7 +676,10 @@ private fun PermissionBanner(
                     style = MaterialTheme.typography.titleSmall
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (!listenerEnabled) {
                     PrimaryBtn(tr("Notif Access", "通知权限", "Akses Notis"), onOpenListenerSettings)
                 }
@@ -864,7 +873,10 @@ fun TransactionEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     TransactionType.entries.forEach { t ->
                         FilterChip(
                             selected = type == t,
@@ -876,7 +888,7 @@ fun TransactionEditorDialog(
                                     categoryId = Categories.FOOD.id
                                 }
                             },
-                            label = { Text(L10n.txTypeLabel(t, lang)) }
+                            label = { ChipText(L10n.txTypeLabel(t, lang)) }
                         )
                     }
                 }

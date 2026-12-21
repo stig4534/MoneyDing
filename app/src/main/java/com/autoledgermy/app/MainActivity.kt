@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -73,6 +74,7 @@ import com.autoledgermy.app.service.NotificationHelper
 import com.autoledgermy.app.ui.AppThemePreset
 import com.autoledgermy.app.ui.AutoLedgerTheme
 import com.autoledgermy.app.ui.BillsAndBudgetsScreen
+import com.autoledgermy.app.ui.OnboardingScreen
 import com.autoledgermy.app.ui.OverviewScreen
 import com.autoledgermy.app.ui.ReportsScreen
 import com.autoledgermy.app.ui.RulesAndTesterScreen
@@ -322,8 +324,28 @@ private fun MainAppScaffold(
 
     val listenerEnabled = remember(refreshTick) { isListenerEnabled() }
     val batteryOptimized = remember(refreshTick) { isBatteryOptimized() }
-
     val transactions = remember(rev) { db.getTransactions(limit = 2000) }
+
+    var showOnboarding by remember {
+        mutableStateOf(!settings.onboardingDone && !listenerEnabled && transactions.isEmpty())
+    }
+
+    if (showOnboarding) {
+        OnboardingScreen(
+            appLanguage = appLanguage,
+            listenerEnabled = listenerEnabled,
+            batteryOptimized = batteryOptimized,
+            onChangeLanguage = onChangeLanguage,
+            onOpenListenerSettings = onOpenListenerSettings,
+            onOpenBatterySettings = onOpenBatterySettings,
+            onOpenAutoStartSettings = onOpenAutoStartSettings,
+            onFinish = {
+                settings.onboardingDone = true
+                showOnboarding = false
+            }
+        )
+        return
+    }
     val rules = remember(rev) { db.getMerchantRules() }
     val logs = remember(rev) { db.getNotificationLogs() }
     val bills = remember(rev) { db.getRecurringBills() }
@@ -404,31 +426,31 @@ private fun MainAppScaffold(
                     selected = tabIndex == 0 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 0 },
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text(tr("Ledger", "账本", "Lejar")) }
+                    label = { Text(tr("Ledger", "账本", "Lejar"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 1 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 1 },
                     icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                    label = { Text(tr("Stats", "统计", "Statistik")) }
+                    label = { Text(tr("Stats", "统计", "Statistik"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 2 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 2 },
                     icon = { Icon(Icons.Default.Checklist, contentDescription = null) },
-                    label = { Text(tr("Wishlist", "清单", "Hajat")) }
+                    label = { Text(tr("Wishlist", "清单", "Hajat"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 3 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 3 },
                     icon = { Icon(Icons.Default.EventRepeat, contentDescription = null) },
-                    label = { Text(tr("Bills", "提醒", "Bil")) }
+                    label = { Text(tr("Bills", "提醒", "Bil"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 4 || showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 4 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text(tr("Settings", "设置", "Tetapan")) }
+                    label = { Text(tr("Settings", "设置", "Tetapan"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 )
             }
         }
@@ -646,6 +668,7 @@ private fun MainAppScaffold(
                     onOpenListenerSettings = onOpenListenerSettings,
                     onOpenBatterySettings = onOpenBatterySettings,
                     onOpenAutoStartSettings = onOpenAutoStartSettings,
+                    onOpenOnboarding = { showOnboarding = true },
                     onTriggerWeeklyPreview = {
                         NotificationHelper.showWeeklyReportNotification(app, thisWeek, lastWeek)
                     },

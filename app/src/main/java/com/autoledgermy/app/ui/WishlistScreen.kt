@@ -2,9 +2,12 @@ package com.autoledgermy.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoledgermy.app.data.ImpulseSavingsSummary
@@ -181,21 +185,26 @@ fun WishlistScreen(
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
                         selected = filterTab == 0,
                         onClick = { filterTab = 0 },
-                        label = { Text(tr("Want (${savings.wantCount})", "想买 (${savings.wantCount})", "Mahu (${savings.wantCount})")) }
+                        label = { ChipText(tr("Want (${savings.wantCount})", "想买 (${savings.wantCount})", "Mahu (${savings.wantCount})")) }
                     )
                     FilterChip(
                         selected = filterTab == 1,
                         onClick = { filterTab = 1 },
-                        label = { Text(tr("Saved (${savings.skippedCount})", "已省下 (${savings.skippedCount})", "Jimat (${savings.skippedCount})")) }
+                        label = { ChipText(tr("Saved (${savings.skippedCount})", "已省下 (${savings.skippedCount})", "Jimat (${savings.skippedCount})")) }
                     )
                     FilterChip(
                         selected = filterTab == 2,
                         onClick = { filterTab = 2 },
-                        label = { Text(tr("Bought (${savings.boughtCount})", "已买 (${savings.boughtCount})", "Dibeli (${savings.boughtCount})")) }
+                        label = { ChipText(tr("Bought (${savings.boughtCount})", "已买 (${savings.boughtCount})", "Dibeli (${savings.boughtCount})")) }
                     )
                 }
             }
@@ -322,7 +331,9 @@ private fun WishlistItemCard(
                     Text(
                         text = item.name,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -443,6 +454,7 @@ private fun WishlistItemCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WishlistEditorDialog(
     initial: WishlistItem?,
@@ -501,12 +513,15 @@ private fun WishlistEditorDialog(
                 )
 
                 Text(tr("Priority", "优先级", "Keutamaan"), style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     WishlistPriority.entries.forEach { p ->
                         FilterChip(
                             selected = priority == p,
                             onClick = { priority = p },
-                            label = { Text(L10n.priorityLabel(p, lang), fontSize = 12.sp) }
+                            label = { ChipText(L10n.priorityLabel(p, lang)) }
                         )
                     }
                 }

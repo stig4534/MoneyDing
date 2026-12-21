@@ -3,6 +3,7 @@ package com.autoledgermy.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -64,6 +66,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReportsScreen(
     allTransactions: List<Transaction>,
@@ -126,22 +129,21 @@ fun ReportsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Reports", "统计", "Laporan"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     FilterChip(
                         selected = viewMode == 0,
                         onClick = { viewMode = 0 },
-                        label = { Text(tr("Summary", "分类", "Ringkasan")) }
+                        label = { ChipText(tr("Summary", "分类", "Ringkasan")) }
                     )
                     FilterChip(
                         selected = viewMode == 1,
                         onClick = { viewMode = 1 },
-                        label = { Text(tr("Calendar", "月历", "Kalendar")) }
+                        label = { ChipText(tr("Calendar", "月历", "Kalendar")) }
                     )
                 }
             }
@@ -149,12 +151,17 @@ fun ReportsScreen(
 
         if (viewMode == 0) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     tabs.forEachIndexed { idx, label ->
                         FilterChip(
                             selected = selectedTab == idx,
                             onClick = { selectedTab = idx },
-                            label = { Text(label) }
+                            label = { ChipText(label) }
                         )
                     }
                 }

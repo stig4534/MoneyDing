@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoledgermy.app.data.AppLanguage
@@ -68,6 +72,7 @@ fun SettingsScreen(
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenAutoStartSettings: () -> Unit,
+    onOpenOnboarding: () -> Unit,
     onTriggerWeeklyPreview: () -> Unit,
     onTriggerMonthlyPreview: () -> Unit,
     onImportCsv: () -> Unit,
@@ -101,12 +106,15 @@ fun SettingsScreen(
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(tr("Language", "语言", "Bahasa"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         AppLanguage.entries.forEach { option ->
                             FilterChip(
                                 selected = appLanguage == option,
                                 onClick = { onChangeLanguage(option) },
-                                label = { Text(option.label) }
+                                label = { ChipText(option.label) }
                             )
                         }
                     }
@@ -114,12 +122,15 @@ fun SettingsScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(tr("Appearance", "外观", "Penampilan"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = themeMode == mode,
                                 onClick = { onChangeThemeMode(mode) },
-                                label = { Text(mode.label(lang)) }
+                                label = { ChipText(mode.label(lang)) }
                             )
                         }
                     }
@@ -127,7 +138,9 @@ fun SettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppThemePreset.entries.chunked(2).forEach { rowPresets ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowPresets.forEach { preset ->
@@ -141,6 +154,8 @@ fun SettingsScreen(
                                     Row(
                                         modifier = Modifier
                                             .weight(1f)
+                                            .fillMaxHeight()
+                                            .heightIn(min = 56.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(bgColor)
                                             .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
@@ -162,10 +177,23 @@ fun SettingsScreen(
                                                 .background(preset.swatchDark)
                                                 .border(0.5.dp, semantic.cardBorder, CircleShape)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(preset.label(lang), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(preset.subtitle(lang), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = preset.label(lang),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = preset.subtitle(lang),
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -311,13 +339,18 @@ fun SettingsScreen(
                         onOpenRulesAndTester,
                         Modifier.fillMaxWidth()
                     )
+                    SecondaryBtn(
+                        tr("Setup Guide", "引导设置", "Panduan Mula"),
+                        onOpenOnboarding,
+                        Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
 
         item {
             Text(
-                text = tr("MoneyDing v1.1.0 · Offline", "MoneyDing v1.1.0 · 纯本地离线", "MoneyDing v1.1.0 · Luar talian"),
+                text = tr("MoneyDing v1.1.1 · Offline", "MoneyDing v1.1.1 · 纯本地离线", "MoneyDing v1.1.1 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

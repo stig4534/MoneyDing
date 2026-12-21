@@ -52,7 +52,7 @@ object MonitoredSources {
             PBB.packageNames.contains(pkg) -> "Public Bank"
             pkg == "my.com.gxbank.app" -> "GXBank"
             pkg == "com.grabtaxi.passenger" -> "Grab"
-            else -> "手动记账"
+            else -> "Manual"
         }
     }
 }
@@ -120,4 +120,8 @@ class AppSettings(context: Context) {
     var appLanguage: String
         get() = prefs.getString("app_language", AppLanguage.EN.code) ?: AppLanguage.EN.code
         set(value) = prefs.edit().putString("app_language", value).apply()
+
+    var onboardingDone: Boolean
+        get() = prefs.getBoolean("onboarding_done", false)
+        set(value) = prefs.edit().putBoolean("onboarding_done", value).apply()
 }

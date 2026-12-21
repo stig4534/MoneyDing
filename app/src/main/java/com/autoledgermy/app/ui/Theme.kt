@@ -366,6 +366,16 @@ fun PrimaryBtn(
 }
 
 @Composable
+fun ChipText(text: String) {
+    Text(
+        text = text,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
 fun SecondaryBtn(
     text: String,
     onClick: () -> Unit,
