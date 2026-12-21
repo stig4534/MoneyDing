@@ -151,6 +151,18 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "autoledger_m
         }
     }
 
+    /** Detects TNG GO+ auto-sweep duplicate within ±2 min of a matching incoming/transfer of the same amount. */
+    fun hasRecentSameAmountTransferOrIncome(timestamp: Long, amountCents: Long, windowMs: Long = 120_000L): Boolean {
+        val start = timestamp - windowMs
+        val end = timestamp + windowMs
+        readableDatabase.rawQuery(
+            "SELECT COUNT(1) FROM transactions WHERE timestamp >= ? AND timestamp <= ? AND amount_cents = ? AND type IN ('INCOME', 'TRANSFER')",
+            arrayOf(start.toString(), end.toString(), amountCents.toString())
+        ).use { c ->
+            return c.moveToFirst() && c.getInt(0) > 0
+        }
+    }
+
     fun insertTransaction(tx: Transaction, dedupKey: String = ""): Long {
         val cv = ContentValues().apply {
             put("timestamp", tx.timestamp)

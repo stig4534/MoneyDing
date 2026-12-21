@@ -105,8 +105,9 @@ class BankNotificationParserTest {
         assertTrue(incoming is ParseResult.Success)
         val inTx = (incoming as ParseResult.Success).tx
         assertEquals(1150L, inTx.amountCents)
-        assertEquals(TransactionType.INCOME, inTx.type)
+        assertEquals(TransactionType.TRANSFER, inTx.type)
         assertEquals("JANE TAN", inTx.merchant)
+        assertEquals("Fund Transfer", inTx.note)
 
         val outgoing = BankNotificationParser.parse(
             packageName = "my.com.tngdigital.ewallet",
@@ -129,7 +130,9 @@ class BankNotificationParserTest {
             userRules = emptyList()
         )
         assertTrue(goplus is ParseResult.Success)
-        assertEquals(TransactionType.TRANSFER, (goplus as ParseResult.Success).tx.type)
+        val goTx = (goplus as ParseResult.Success).tx
+        assertEquals(TransactionType.TRANSFER, goTx.type)
+        assertEquals("GO+", goTx.note)
 
         val tinyIncoming = BankNotificationParser.parse(
             packageName = "my.com.tngdigital.ewallet",
@@ -141,7 +144,17 @@ class BankNotificationParserTest {
         assertTrue(tinyIncoming is ParseResult.Success)
         val tinyTx = (tinyIncoming as ParseResult.Success).tx
         assertEquals(1L, tinyTx.amountCents)
-        assertEquals(TransactionType.INCOME, tinyTx.type)
+        assertEquals(TransactionType.TRANSFER, tinyTx.type)
         assertEquals("ALEX LIM", tinyTx.merchant)
+
+        val cashback = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Cashback Received",
+            text = "RM 2.50 cashback credited to your eWallet.",
+            userRules = emptyList()
+        )
+        assertTrue(cashback is ParseResult.Success)
+        assertEquals(TransactionType.INCOME, (cashback as ParseResult.Success).tx.type)
     }
 }

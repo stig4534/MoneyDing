@@ -142,6 +142,15 @@ class BankNotificationListenerService : NotificationListenerService() {
                     return
                 }
 
+                // TNG auto-sweeps incoming fund transfers into GO+ within ~1s; avoid logging a second row
+                if (parsed.note == "GO+" && app.database.hasRecentSameAmountTransferOrIncome(eventTime, parsed.amountCents)) {
+                    Log.d(TAG, "Skip GO+ auto-sweep duplicate ($sourceName): ${formatRM(parsed.amountCents)}")
+                    if (!isBackfill) {
+                        app.database.logNotification(pkg, title, body, "Skipped GO+ auto-sweep")
+                    }
+                    return
+                }
+
                 val tx = Transaction(
                     timestamp = eventTime,
                     amountCents = parsed.amountCents,
@@ -149,6 +158,7 @@ class BankNotificationListenerService : NotificationListenerService() {
                     merchant = parsed.merchant,
                     categoryId = parsed.categoryId,
                     sourceApp = sourceName,
+                    note = parsed.note,
                     rawText = "$title | $body"
                 )
                 val insertedId = app.database.insertTransaction(tx, parsed.dedupKey)

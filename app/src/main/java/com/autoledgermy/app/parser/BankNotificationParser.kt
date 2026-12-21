@@ -11,7 +11,8 @@ data class ParsedTransaction(
     val type: TransactionType,
     val merchant: String,
     val categoryId: String,
-    val dedupKey: String
+    val dedupKey: String,
+    val note: String = ""
 )
 
 sealed class ParseResult {
@@ -37,7 +38,7 @@ object BankNotificationParser {
         "reload", "top up", "top-up", "topup", "auto-reload", "auto reload",
         "go+", "goplus", "own account", "own a/c", "self transfer", "between own",
         "credit card payment", "card repayment", "ewallet reload", "wallet reload",
-        "tambah nilai"
+        "tambah nilai", "for fund transfer"
     )
 
     // 当 Maybank 给这些目标付款时，视为给电子钱包充值（防双重计算）
@@ -213,6 +214,11 @@ object BankNotificationParser {
             TransactionType.EXPENSE -> classifyExpense(merchant, combined, userRules)
         }
 
+        val txNote = when {
+            lower.contains("for fund transfer") -> "Fund Transfer"
+            lower.contains("go+") || lower.contains("goplus") -> "GO+"
+            else -> ""
+        }
         val dedupKey = "${packageName}|${amountCents}|${merchantLower.take(24)}|${type.name}"
         return ParseResult.Success(
             ParsedTransaction(
@@ -220,7 +226,8 @@ object BankNotificationParser {
                 type = type,
                 merchant = merchant,
                 categoryId = categoryId,
-                dedupKey = dedupKey
+                dedupKey = dedupKey,
+                note = txNote
             )
         )
     }

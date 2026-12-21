@@ -326,6 +326,8 @@ private fun MainAppScaffold(
     val batteryOptimized = remember(refreshTick) { isBatteryOptimized() }
     val transactions = remember(rev) { db.getTransactions(limit = 2000) }
 
+    var autostartOpened by remember { mutableStateOf(settings.autostartOpened) }
+
     var showOnboarding by remember {
         mutableStateOf(!settings.onboardingDone && !listenerEnabled && transactions.isEmpty())
     }
@@ -335,10 +337,15 @@ private fun MainAppScaffold(
             appLanguage = appLanguage,
             listenerEnabled = listenerEnabled,
             batteryOptimized = batteryOptimized,
+            autostartOpened = autostartOpened,
             onChangeLanguage = onChangeLanguage,
             onOpenListenerSettings = onOpenListenerSettings,
             onOpenBatterySettings = onOpenBatterySettings,
-            onOpenAutoStartSettings = onOpenAutoStartSettings,
+            onOpenAutoStartSettings = {
+                autostartOpened = true
+                settings.autostartOpened = true
+                onOpenAutoStartSettings()
+            },
             onFinish = {
                 settings.onboardingDone = true
                 showOnboarding = false

@@ -124,4 +124,9 @@ class AppSettings(context: Context) {
     var onboardingDone: Boolean
         get() = prefs.getBoolean("onboarding_done", false)
         set(value) = prefs.edit().putBoolean("onboarding_done", value).apply()
+
+    // Android has no public API to read OEM autostart state, so track whether the user opened the screen
+    var autostartOpened: Boolean
+        get() = prefs.getBoolean("autostart_opened", false)
+        set(value) = prefs.edit().putBoolean("autostart_opened", value).apply()
 }

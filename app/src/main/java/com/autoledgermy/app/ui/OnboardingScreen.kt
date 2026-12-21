@@ -40,6 +40,7 @@ fun OnboardingScreen(
     appLanguage: AppLanguage,
     listenerEnabled: Boolean,
     batteryOptimized: Boolean,
+    autostartOpened: Boolean,
     onChangeLanguage: (AppLanguage) -> Unit,
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -127,12 +128,12 @@ fun OnboardingScreen(
             SetupStepCard(
                 stepTitle = tr("4. Autostart (Recommended)", "4. 自启动（推荐）", "4. Auto-mula (Disyorkan)"),
                 hint = tr(
-                    "Required on Xiaomi/HyperOS, OPPO, Vivo, Huawei to keep notifications active.",
-                    "小米/HyperOS 等机型需开启，否则重启或重装后无法收通知。",
-                    "Perlu pada Xiaomi/HyperOS, OPPO, Vivo, Huawei."
+                    "Enable on Xiaomi/HyperOS, OPPO, Vivo, Huawei. Android cannot auto-read this toggle.",
+                    "小米/HyperOS 等机型请手动开启（系统限制无法自动读取开关状态）。",
+                    "Aktifkan pada Xiaomi/HyperOS, OPPO, Vivo, Huawei. Status tidak dapat dibaca automatik."
                 ),
-                done = false,
-                actionLabel = tr("Open", "去开启", "Buka"),
+                done = autostartOpened,
+                actionLabel = if (autostartOpened) tr("Opened", "已打开", "Dibuka") else tr("Open", "去开启", "Buka"),
                 onClick = onOpenAutoStartSettings,
                 positiveColor = semantic.positive
             )
