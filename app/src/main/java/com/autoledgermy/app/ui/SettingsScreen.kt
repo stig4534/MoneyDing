@@ -293,7 +293,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = "MoneyDing v1.0.0 · 纯本地离线",
+                text = "MoneyDing v1.0.1 · 纯本地离线",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

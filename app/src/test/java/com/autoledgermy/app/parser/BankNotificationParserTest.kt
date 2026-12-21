@@ -92,4 +92,43 @@ class BankNotificationParserTest {
         val tx = (res as ParseResult.Success).tx
         assertEquals(Categories.GROCERIES.id, tx.categoryId)
     }
+
+    @Test
+    fun parsesRealTngIncomingAndTransferFormats() {
+        val incoming = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Ka-ching! Incoming Money.",
+            text = "RM 11.50 received from JANE TAN for Fund Transfer.",
+            userRules = emptyList()
+        )
+        assertTrue(incoming is ParseResult.Success)
+        val inTx = (incoming as ParseResult.Success).tx
+        assertEquals(1150L, inTx.amountCents)
+        assertEquals(TransactionType.INCOME, inTx.type)
+        assertEquals("JANE TAN", inTx.merchant)
+
+        val outgoing = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Transfer Successful.",
+            text = "RM 5.50 has been successfully transferred to JOHN DOE.",
+            userRules = emptyList()
+        )
+        assertTrue(outgoing is ParseResult.Success)
+        val outTx = (outgoing as ParseResult.Success).tx
+        assertEquals(550L, outTx.amountCents)
+        assertEquals(TransactionType.EXPENSE, outTx.type)
+        assertEquals("JOHN DOE", outTx.merchant)
+
+        val goplus = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Cash In Successful",
+            text = "You have successfully cashed in RM11.50 into your GO+ account.",
+            userRules = emptyList()
+        )
+        assertTrue(goplus is ParseResult.Success)
+        assertEquals(TransactionType.TRANSFER, (goplus as ParseResult.Success).tx.type)
+    }
 }

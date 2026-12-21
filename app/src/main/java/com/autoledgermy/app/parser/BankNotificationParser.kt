@@ -70,15 +70,18 @@ object BankNotificationParser {
         Regex("""(?i)(?:paid|payment|transferred|sent)\s+(?:of\s+)?(?:RM|MYR)\s*[0-9,.]+\s+(?:to|at|for)\s+([^.!?\n]+)"""),
         // "RM 15.50 was spent at 99 SPEEDMART on 12 Dec"
         Regex("""(?i)(?:spent|charged|deducted|debited|used|purchase[d]?)\s+(?:at|to|for|with|on)\s+([^.!?\n]+)"""),
-        // "received RM 50.00 from JOHN DOE via DuitNow"
+        // "received RM 50.00 from JOHN DOE via DuitNow" / "RM 11.50 received from JOHN DOE for Fund Transfer."
         Regex("""(?i)received\s+(?:RM|MYR)\s*[0-9,.]+\s+from\s+([^.!?\n]+)"""),
+        Regex("""(?i)(?:RM|MYR)\s*[0-9,.]+\s+received\s+from\s+([^.!?\n]+)"""),
+        // "RM 5.50 has been successfully transferred to MERCHANT NAME."
+        Regex("""(?i)(?:RM|MYR)\s*[0-9,.]+\s+has\s+been\s+(?:successfully\s+)?(?:transferred|paid|sent)\s+to\s+([^.!?\n]+)"""),
         // "to MERCHANT NAME" / "at MERCHANT NAME" 兜底
         Regex("""(?i)\b(?:to|at|from)\s+([A-Za-z0-9][A-Za-z0-9 &'\-./()]{1,48})""")
     )
 
     // 清洗商户名尾部噪音
     private val merchantTrailingNoise = Regex(
-        """(?i)\s*(?:via\s+duitnow.*|via\s+qr.*|using\s+.*|with\s+.*|on\s+\d{1,2}\s+[a-z]{3}.*|on\s+\d{1,2}/\d{1,2}.*|at\s+\d{1,2}:\d{2}.*|tap\s+to\s+.*|ref(?:erence)?\s*(?:no|id)?.*|successful(?:ly)?\.?|is\s+successful.*)$"""
+        """(?i)\s*(?:for\s+fund\s+transfer.*|via\s+duitnow.*|via\s+qr.*|using\s+.*|with\s+.*|on\s+\d{1,2}\s+[a-z]{3}.*|on\s+\d{1,2}/\d{1,2}.*|at\s+\d{1,2}:\d{2}.*|tap\s+to\s+.*|ref(?:erence)?\s*(?:no|id)?.*|successful(?:ly)?\.?|is\s+successful.*)$"""
     )
 
     // 马来西亚本地高频商户与中英马关键词分类词库

@@ -1,6 +1,7 @@
 package com.autoledgermy.app.service
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.autoledgermy.app.AutoLedgerApp
@@ -10,6 +11,24 @@ import com.autoledgermy.app.parser.BankNotificationParser
 import com.autoledgermy.app.parser.ParseResult
 
 class BankNotificationListenerService : NotificationListenerService() {
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        val app = applicationContext as? AutoLedgerApp ?: return
+        app.database.logNotification(
+            applicationContext.packageName,
+            "监听服务",
+            "NotificationListenerService 已连接",
+            "服务在线"
+        )
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        runCatching {
+            requestRebind(ComponentName(this, BankNotificationListenerService::class.java))
+        }
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
