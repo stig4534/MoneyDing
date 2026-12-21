@@ -11,36 +11,56 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.autoledgermy.app.AutoLedgerApp
 import com.autoledgermy.app.MainActivity
 import com.autoledgermy.app.R
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.Categories
+import com.autoledgermy.app.data.L10n
 import com.autoledgermy.app.data.PeriodSummary
 import com.autoledgermy.app.data.Transaction
 import com.autoledgermy.app.data.TransactionType
 import com.autoledgermy.app.data.formatRM
+import com.autoledgermy.app.data.trLang
 import kotlin.math.abs
 
 object NotificationHelper {
     const val CHANNEL_CAPTURE = "auto_capture_channel"
     const val CHANNEL_REPORTS = "spending_reports_channel"
 
+    private fun currentLang(context: Context): AppLanguage {
+        val app = context.applicationContext as? AutoLedgerApp
+        return AppLanguage.fromCode(app?.settings?.appLanguage)
+    }
+
     fun ensureChannels(context: Context) {
+        val lang = currentLang(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val captureChannel = NotificationChannel(
             CHANNEL_CAPTURE,
-            "自动记账回执",
+            trLang(lang, "Auto-Capture Alerts", "自动记账回执", "Notis Rekod Automatik"),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "捕获到 TNG / Maybank 消费通知后实时提醒"
+            description = trLang(
+                lang,
+                "Alerts when a TNG or Maybank payment is captured",
+                "捕获到 TNG / Maybank 消费通知后实时提醒",
+                "Pemberitahuan apabila bayaran TNG / Maybank direkod"
+            )
         }
 
         val reportsChannel = NotificationChannel(
             CHANNEL_REPORTS,
-            "每周与每月消费报告",
+            trLang(lang, "Reports & Reminders", "报告与账单提醒", "Laporan & Peringatan"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "定期汇报本周、上月消费总额与分类占比"
+            description = trLang(
+                lang,
+                "Weekly/monthly summaries, bill reminders, and budget alerts",
+                "定期汇报每周、上月消费、账单到期与预算预警",
+                "Ringkasan mingguan/bulanan, bil & had bajet"
+            )
         }
 
         nm.createNotificationChannel(captureChannel)
@@ -71,14 +91,16 @@ object NotificationHelper {
     fun showCaptureNotification(context: Context, tx: Transaction) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        val lang = currentLang(context)
         val cat = Categories.byId(tx.categoryId)
+        val catName = L10n.categoryName(tx.categoryId, lang)
         val prefix = when (tx.type) {
-            TransactionType.EXPENSE -> "已自动记账"
-            TransactionType.INCOME -> "已记录入账"
-            TransactionType.TRANSFER -> "已记录转账/充值(不计入消费)"
+            TransactionType.EXPENSE -> trLang(lang, "Logged", "已记账", "Direkod")
+            TransactionType.INCOME -> trLang(lang, "Received", "已入账", "Diterima")
+            TransactionType.TRANSFER -> trLang(lang, "Transfer", "转账/充值", "Pindahan")
         }
         val title = "${cat.emoji} $prefix · ${formatRM(tx.amountCents)}"
-        val body = "${tx.merchant} ｜ ${cat.name}（来自 ${tx.sourceApp}），点击可修改分类"
+        val body = "${tx.merchant} · $catName (${tx.sourceApp})"
 
         val notif = NotificationCompat.Builder(context, CHANNEL_CAPTURE)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
@@ -100,26 +122,38 @@ object NotificationHelper {
     ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        val lang = currentLang(context)
 
         val diff = thisWeek.expenseCents - lastWeek.expenseCents
         val diffText = when {
-            lastWeek.expenseCents == 0L -> "上周暂无支出记录"
-            diff > 0 -> "比上周多花了 ${formatRM(diff)}"
-            diff < 0 -> "比上周少花了 ${formatRM(abs(diff))}"
-            else -> "与上周持平"
+            lastWeek.expenseCents == 0L -> trLang(lang, "No last week data", "上周无记录", "Tiada data minggu lepas")
+            diff > 0 -> trLang(lang, "+${formatRM(diff)} vs last week", "比上周多 ${formatRM(diff)}", "+${formatRM(diff)} berbanding minggu lepas")
+            diff < 0 -> trLang(lang, "-${formatRM(abs(diff))} vs last week", "比上周省 ${formatRM(abs(diff))}", "-${formatRM(abs(diff))} berbanding minggu lepas")
+            else -> trLang(lang, "Same as last week", "与上周持平", "Sama seperti minggu lepas")
         }
 
-        val topCats = thisWeek.breakdowns.take(3).joinToString("、") {
-            "${it.category.emoji}${it.category.name} ${formatRM(it.totalCents)}"
-        }.ifEmpty { "本周暂无消费记录" }
+        val sep = trLang(lang, ", ", "、", ", ")
+        val topCats = thisWeek.breakdowns.take(3).joinToString(sep) {
+            "${it.category.emoji}${L10n.categoryName(it.category.id, lang)} ${formatRM(it.totalCents)}"
+        }.ifEmpty { trLang(lang, "No expenses", "暂无支出", "Tiada perbelanjaan") }
 
-        val title = "📊 本周消费报告：共 ${formatRM(thisWeek.expenseCents)}"
-        val detail = "本周共 ${thisWeek.count} 笔消费（$diffText）\n主要开销：$topCats"
+        val title = trLang(
+            lang,
+            "Weekly Spend: ${formatRM(thisWeek.expenseCents)}",
+            "本周消费：${formatRM(thisWeek.expenseCents)}",
+            "Belanja Mingguan: ${formatRM(thisWeek.expenseCents)}"
+        )
+        val detail = trLang(
+            lang,
+            "${thisWeek.count} tx ($diffText)\nTop: $topCats",
+            "共 ${thisWeek.count} 笔（$diffText）\n主要：$topCats",
+            "${thisWeek.count} rekod ($diffText)\nUtama: $topCats"
+        )
 
         val notif = NotificationCompat.Builder(context, CHANNEL_REPORTS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText("共 ${thisWeek.count} 笔 · $diffText")
+            .setContentText("${thisWeek.count} · $diffText")
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setAutoCancel(true)
             .setContentIntent(mainPendingIntent(context, 1002))
@@ -136,30 +170,41 @@ object NotificationHelper {
     ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        val lang = currentLang(context)
 
         val diff = targetMonth.expenseCents - prevMonth.expenseCents
         val diffText = when {
-            prevMonth.expenseCents == 0L -> "前月暂无对比数据"
-            diff > 0 -> "较前月增加 ${formatRM(diff)}"
-            diff < 0 -> "较前月节省 ${formatRM(abs(diff))}"
-            else -> "与前月持平"
+            prevMonth.expenseCents == 0L -> trLang(lang, "No prior month data", "前月无对比", "Tiada data bulan lepas")
+            diff > 0 -> trLang(lang, "+${formatRM(diff)} vs prior month", "较前月 +${formatRM(diff)}", "+${formatRM(diff)} berbanding bulan sebelum")
+            diff < 0 -> trLang(lang, "-${formatRM(abs(diff))} vs prior month", "较前月省 ${formatRM(abs(diff))}", "-${formatRM(abs(diff))} berbanding bulan sebelum")
+            else -> trLang(lang, "Flat vs prior month", "与前月持平", "Sama seperti bulan sebelum")
         }
 
         val topCats = targetMonth.breakdowns.take(3).joinToString("\n") {
-            "• ${it.category.emoji} ${it.category.name}：${formatRM(it.totalCents)}（${(it.ratio * 100).toInt()}%）"
-        }.ifEmpty { "• 当月暂无消费记录" }
+            "• ${it.category.emoji} ${L10n.categoryName(it.category.id, lang)}: ${formatRM(it.totalCents)} (${(it.ratio * 100).toInt()}%)"
+        }.ifEmpty { trLang(lang, "• No expenses", "• 暂无消费", "• Tiada perbelanjaan") }
 
         val maxLine = targetMonth.topTransaction?.let {
-            "\n最大单笔：${it.merchant} ${formatRM(it.amountCents)}"
+            trLang(
+                lang,
+                "\nLargest: ${it.merchant} ${formatRM(it.amountCents)}",
+                "\n最大单笔：${it.merchant} ${formatRM(it.amountCents)}",
+                "\nTerbesar: ${it.merchant} ${formatRM(it.amountCents)}"
+            )
         } ?: ""
 
-        val title = "📅 ${monthLabel}消费总结：共 ${formatRM(targetMonth.expenseCents)}"
-        val detail = "共 ${targetMonth.count} 笔支出（$diffText）\n$topCats$maxLine"
+        val title = trLang(
+            lang,
+            "$monthLabel Summary: ${formatRM(targetMonth.expenseCents)}",
+            "${monthLabel}总结：${formatRM(targetMonth.expenseCents)}",
+            "Ringkasan $monthLabel: ${formatRM(targetMonth.expenseCents)}"
+        )
+        val detail = "${targetMonth.count} tx ($diffText)\n$topCats$maxLine"
 
         val notif = NotificationCompat.Builder(context, CHANNEL_REPORTS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText("共 ${targetMonth.count} 笔 · $diffText")
+            .setContentText("${targetMonth.count} · $diffText")
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setAutoCancel(true)
             .setContentIntent(mainPendingIntent(context, 1003))
@@ -179,14 +224,15 @@ object NotificationHelper {
     ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        val lang = currentLang(context)
 
         val urgency = when {
-            daysUntilDue < 0 -> "已逾期 ${abs(daysUntilDue)} 天"
-            daysUntilDue == 0L -> "今天到期"
-            else -> "还有 ${daysUntilDue} 天到期"
+            daysUntilDue < 0 -> trLang(lang, "overdue ${abs(daysUntilDue)}d", "逾期 ${abs(daysUntilDue)} 天", "lewat ${abs(daysUntilDue)}h")
+            daysUntilDue == 0L -> trLang(lang, "due today", "今天到期", "tamat hari ini")
+            else -> trLang(lang, "in ${daysUntilDue}d", "${daysUntilDue} 天后到期", "dalam ${daysUntilDue}h")
         }
-        val title = "⏰ 固定账单提醒：$billName（$urgency）"
-        val body = "${cycleLabel}固定费用 ${formatRM(amountCents)} · 到期日 $dueDateText，点开可一键标记已付并入账"
+        val title = trLang(lang, "Bill: $billName ($urgency)", "账单：$billName（$urgency）", "Bil: $billName ($urgency)")
+        val body = "$cycleLabel · ${formatRM(amountCents)} · $dueDateText"
 
         val notif = NotificationCompat.Builder(context, CHANNEL_REPORTS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
@@ -209,14 +255,15 @@ object NotificationHelper {
     ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        val lang = currentLang(context)
 
         val pct = if (limitCents > 0) ((spentCents * 100) / limitCents).toInt() else 100
         val title = if (isExceeded) {
-            "🚨 预算已超支：$label（${pct}%）"
+            trLang(lang, "Budget exceeded: $label ($pct%)", "预算超支：$label（$pct%）", "Bajet terlebih: $label ($pct%)")
         } else {
-            "⚠️ 预算预警：$label 已用 ${pct}%"
+            trLang(lang, "Budget alert: $label ($pct%)", "预算预警：$label（$pct%）", "Amaran bajet: $label ($pct%)")
         }
-        val body = "本月已花 ${formatRM(spentCents)} / 预算 ${formatRM(limitCents)}"
+        val body = "${formatRM(spentCents)} / ${formatRM(limitCents)}"
 
         val notif = NotificationCompat.Builder(context, CHANNEL_REPORTS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)

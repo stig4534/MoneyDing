@@ -115,4 +115,9 @@ class AppSettings(context: Context) {
     var reserveBillsInDailyBudget: Boolean
         get() = prefs.getBoolean("reserve_bills_daily_budget", true)
         set(value) = prefs.edit().putBoolean("reserve_bills_daily_budget", value).apply()
+
+    // EN (default) / ZH / MS
+    var appLanguage: String
+        get() = prefs.getString("app_language", AppLanguage.EN.code) ?: AppLanguage.EN.code
+        set(value) = prefs.edit().putString("app_language", value).apply()
 }

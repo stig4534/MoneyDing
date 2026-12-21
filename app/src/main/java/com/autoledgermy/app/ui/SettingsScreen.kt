@@ -41,9 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.AppSettings
+import com.autoledgermy.app.data.L10n
+import com.autoledgermy.app.data.LocalAppLang
 import com.autoledgermy.app.data.MonitoredSources
 import com.autoledgermy.app.data.NotificationLog
+import com.autoledgermy.app.data.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,13 +58,16 @@ fun SettingsScreen(
     settings: AppSettings,
     logs: List<NotificationLog>,
     rulesCount: Int,
+    appLanguage: AppLanguage,
     themeMode: ThemeMode,
     themePreset: AppThemePreset,
+    onChangeLanguage: (AppLanguage) -> Unit,
     onOpenRulesAndTester: () -> Unit,
     onChangeThemeMode: (ThemeMode) -> Unit,
     onChangeThemePreset: (AppThemePreset) -> Unit,
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
     onTriggerWeeklyPreview: () -> Unit,
     onTriggerMonthlyPreview: () -> Unit,
     onImportCsv: () -> Unit,
@@ -75,8 +82,8 @@ fun SettingsScreen(
     var monthlyEnabled by remember { mutableStateOf(settings.monthlyReportEnabled) }
     var showLogsDialog by remember { mutableStateOf(false) }
 
+    val lang = LocalAppLang.current
     val semantic = LedgerTheme.colors
-    val dayLabels = listOf(1 to "一", 2 to "二", 3 to "三", 4 to "四", 5 to "五", 6 to "六", 7 to "日")
 
     LazyColumn(
         modifier = Modifier
@@ -86,21 +93,33 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Settings", "设置", "Tetapan"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        // 外观
+        // 外观 + 语言
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("外观", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Language", "语言", "Bahasa"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppLanguage.entries.forEach { option ->
+                            FilterChip(
+                                selected = appLanguage == option,
+                                onClick = { onChangeLanguage(option) },
+                                label = { Text(option.label) }
+                            )
+                        }
+                    }
 
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Text(tr("Appearance", "外观", "Penampilan"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = themeMode == mode,
                                 onClick = { onChangeThemeMode(mode) },
-                                label = { Text(mode.label) }
+                                label = { Text(mode.label(lang)) }
                             )
                         }
                     }
@@ -144,9 +163,9 @@ fun SettingsScreen(
                                                 .border(0.5.dp, semantic.cardBorder, CircleShape)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(preset.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                        Text(preset.label(lang), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(preset.subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(preset.subtitle(lang), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -156,18 +175,18 @@ fun SettingsScreen(
             }
         }
 
-        // 数据与备份（4 个按钮完全等宽等高统一风格）
+        // 数据与备份
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("数据", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Data", "数据", "Data"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("导入表格", onImportCsv, Modifier.weight(1f))
-                        SecondaryBtn("导出 CSV", onExportCsv, Modifier.weight(1f))
+                        SecondaryBtn(tr("Import", "导入表格", "Import"), onImportCsv, Modifier.weight(1f))
+                        SecondaryBtn(tr("Export CSV", "导出 CSV", "Eksport CSV"), onExportCsv, Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("导出备份", onExportJsonBackup, Modifier.weight(1f))
-                        SecondaryBtn("恢复备份", onImportJsonBackup, Modifier.weight(1f))
+                        SecondaryBtn(tr("Backup", "导出备份", "Sandaran"), onExportJsonBackup, Modifier.weight(1f))
+                        SecondaryBtn(tr("Restore", "恢复备份", "Pulih"), onImportJsonBackup, Modifier.weight(1f))
                     }
                 }
             }
@@ -177,7 +196,7 @@ fun SettingsScreen(
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("通知监听", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Sources", "通知监听", "Sumber Notis"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(4.dp))
                     MonitoredSources.all.forEachIndexed { idx, src ->
                         var checked by remember { mutableStateOf(settings.isSourceEnabled(src)) }
@@ -205,18 +224,18 @@ fun SettingsScreen(
             }
         }
 
-        // 通知推送
+        // 报告与提醒
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("报告与提醒", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Reports", "报告与提醒", "Laporan"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("入账提醒", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Auto-log alert", "入账提醒", "Notis rekod"), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = notifyCapture, onCheckedChange = {
                             notifyCapture = it
                             settings.notifyOnAutoCapture = it
@@ -230,7 +249,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("每周报告（20:00）", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Weekly (20:00)", "每周报告（20:00）", "Mingguan (20:00)"), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = weeklyEnabled, onCheckedChange = {
                             weeklyEnabled = it
                             settings.weeklyReportEnabled = it
@@ -239,14 +258,14 @@ fun SettingsScreen(
 
                     if (weeklyEnabled) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            dayLabels.forEach { (dow, label) ->
+                            (1..7).forEach { dow ->
                                 FilterChip(
                                     selected = weeklyDow == dow,
                                     onClick = {
                                         weeklyDow = dow
                                         settings.weeklyReportDayOfWeek = dow
                                     },
-                                    label = { Text("周$label", fontSize = 12.sp) }
+                                    label = { Text(L10n.dayShort(dow, lang), fontSize = 12.sp) }
                                 )
                             }
                         }
@@ -259,7 +278,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("每月 1 号总结", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Monthly (1st)", "每月 1 号总结", "Bulanan (hb 1)"), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = monthlyEnabled, onCheckedChange = {
                             monthlyEnabled = it
                             settings.monthlyReportEnabled = it
@@ -267,33 +286,38 @@ fun SettingsScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("预览周报", onTriggerWeeklyPreview, Modifier.weight(1f))
-                        SecondaryBtn("预览月报", onTriggerMonthlyPreview, Modifier.weight(1f))
+                        SecondaryBtn(tr("Test Weekly", "预览周报", "Uji Mingguan"), onTriggerWeeklyPreview, Modifier.weight(1f))
+                        SecondaryBtn(tr("Test Monthly", "预览月报", "Uji Bulanan"), onTriggerMonthlyPreview, Modifier.weight(1f))
                     }
                 }
             }
         }
 
-        // 更多工具（2x2 统一等宽等高）
+        // 工具与权限（含直达自启动）
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("工具与权限", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Permissions & Tools", "工具与权限", "Kebenaran & Alat"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("通知权限", onOpenListenerSettings, Modifier.weight(1f))
-                        SecondaryBtn("电池设置", onOpenBatterySettings, Modifier.weight(1f))
+                        SecondaryBtn(tr("Notif Access", "通知权限", "Akses Notis"), onOpenListenerSettings, Modifier.weight(1f))
+                        SecondaryBtn(tr("Autostart", "自启动管理", "Auto-mula"), onOpenAutoStartSettings, Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("分类规则 ($rulesCount)", onOpenRulesAndTester, Modifier.weight(1f))
-                        SecondaryBtn("捕获日志 (${logs.size})", { showLogsDialog = true }, Modifier.weight(1f))
+                        SecondaryBtn(tr("Battery", "电池设置", "Bateri"), onOpenBatterySettings, Modifier.weight(1f))
+                        SecondaryBtn(tr("Logs (${logs.size})", "捕获日志 (${logs.size})", "Log (${logs.size})"), { showLogsDialog = true }, Modifier.weight(1f))
                     }
+                    SecondaryBtn(
+                        tr("Rules & Tester ($rulesCount)", "分类规则与测试 ($rulesCount)", "Peraturan & Uji ($rulesCount)"),
+                        onOpenRulesAndTester,
+                        Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
 
         item {
             Text(
-                text = "MoneyDing v1.0.1 · 纯本地离线",
+                text = tr("MoneyDing v1.1.0 · Offline", "MoneyDing v1.1.0 · 纯本地离线", "MoneyDing v1.1.0 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -308,10 +332,10 @@ fun SettingsScreen(
         val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.US) }
         AlertDialog(
             onDismissRequest = { showLogsDialog = false },
-            title = { Text("捕获日志") },
+            title = { Text(tr("Capture Logs", "捕获日志", "Log Tangkapan")) },
             text = {
                 if (logs.isEmpty()) {
-                    Text("暂无记录")
+                    Text(tr("No logs yet", "暂无记录", "Tiada log"))
                 } else {
                     LazyColumn(
                         modifier = Modifier.height(360.dp),
@@ -323,7 +347,7 @@ fun SettingsScreen(
                                     text = "${fmt.format(Date(log.timestamp))} · ${log.status}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (log.status.startsWith("已入账")) semantic.positive else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (log.status.startsWith("已入账") || log.status == "Online") semantic.positive else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "${log.title} | ${log.text}",
@@ -336,11 +360,11 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showLogsDialog = false }) { Text("关闭") }
+                TextButton(onClick = { showLogsDialog = false }) { Text(tr("Close", "关闭", "Tutup")) }
             },
             dismissButton = {
                 if (logs.isNotEmpty()) {
-                    TextButton(onClick = onClearLogs) { Text("清空", color = semantic.danger) }
+                    TextButton(onClick = onClearLogs) { Text(tr("Clear", "清空", "Padam"), color = semantic.danger) }
                 }
             }
         )

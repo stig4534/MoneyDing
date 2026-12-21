@@ -22,17 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -54,9 +50,12 @@ import com.autoledgermy.app.data.BillCycle
 import com.autoledgermy.app.data.BillScheduleHelper
 import com.autoledgermy.app.data.BudgetLimit
 import com.autoledgermy.app.data.Categories
+import com.autoledgermy.app.data.L10n
+import com.autoledgermy.app.data.LocalAppLang
 import com.autoledgermy.app.data.PeriodSummary
 import com.autoledgermy.app.data.RecurringBill
 import com.autoledgermy.app.data.formatRM
+import com.autoledgermy.app.data.tr
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -82,6 +81,7 @@ fun BillsAndBudgetsScreen(
     var showBudgetDialog by remember { mutableStateOf(false) }
     var editingBudgetCatId by remember { mutableStateOf<String?>(null) }
 
+    val lang = LocalAppLang.current
     val today = LocalDate.now()
     val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
     val semantic = LedgerTheme.colors
@@ -101,10 +101,9 @@ fun BillsAndBudgetsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("提醒与预算", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Bills & Budget", "提醒与预算", "Bil & Bajet"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        // ---- 1. 固定账单 ----
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                 Row(
@@ -115,15 +114,19 @@ fun BillsAndBudgetsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("固定账单", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("Recurring Bills", "固定账单", "Bil Berulang"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "月 ${formatRM(monthlyFixedTotal)} · 年 ${formatRM(yearlyFixedTotal)}",
+                            text = tr(
+                                "Mo ${formatRM(monthlyFixedTotal)} · Yr ${formatRM(yearlyFixedTotal)}",
+                                "月 ${formatRM(monthlyFixedTotal)} · 年 ${formatRM(yearlyFixedTotal)}",
+                                "Bln ${formatRM(monthlyFixedTotal)} · Thn ${formatRM(yearlyFixedTotal)}"
+                            ),
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    PrimaryBtn("+ 新增", { showAddBill = true })
+                    PrimaryBtn(tr("+ Add", "+ 新增", "+ Tambah"), { showAddBill = true })
                 }
             }
         }
@@ -132,8 +135,8 @@ fun BillsAndBudgetsScreen(
             val status = remember(bill, today) { BillScheduleHelper.evaluate(bill, today) }
             val cat = Categories.byId(bill.categoryId)
             val cycleText = when (bill.cycle) {
-                BillCycle.MONTHLY -> "每月 ${bill.dueDay} 日"
-                BillCycle.YEARLY -> "每年 ${bill.dueMonth} 月 ${bill.dueDay} 日"
+                BillCycle.MONTHLY -> tr("Day ${bill.dueDay}/mo", "每月 ${bill.dueDay} 日", "Hb ${bill.dueDay}/bln")
+                BillCycle.YEARLY -> tr("${bill.dueMonth}/${bill.dueDay}/yr", "每年 ${bill.dueMonth} 月 ${bill.dueDay} 日", "${bill.dueDay}/${bill.dueMonth}/thn")
             }
             val dueBadgeColor = when {
                 status.isPaidThisPeriod -> semantic.positive
@@ -148,10 +151,10 @@ fun BillsAndBudgetsScreen(
                 else -> MaterialTheme.colorScheme.primaryContainer
             }
             val dueBadgeText = when {
-                status.isPaidThisPeriod -> "已付 · 下期 ${status.nextDueDate.format(dateFmt)}"
-                status.daysUntilDue < 0 -> "逾期 ${abs(status.daysUntilDue)} 天"
-                status.daysUntilDue == 0L -> "今天到期"
-                else -> "${status.daysUntilDue} 天后到期"
+                status.isPaidThisPeriod -> tr("Paid · Next ${status.nextDueDate.format(dateFmt)}", "已付 · 下期 ${status.nextDueDate.format(dateFmt)}", "Dibayar · ${status.nextDueDate.format(dateFmt)}")
+                status.daysUntilDue < 0 -> tr("Overdue ${abs(status.daysUntilDue)}d", "逾期 ${abs(status.daysUntilDue)} 天", "Lewat ${abs(status.daysUntilDue)}h")
+                status.daysUntilDue == 0L -> tr("Due today", "今天到期", "Tamat hari ini")
+                else -> tr("In ${status.daysUntilDue}d", "${status.daysUntilDue} 天后到期", "Dalam ${status.daysUntilDue}h")
             }
 
             SurfaceCard(
@@ -172,7 +175,8 @@ fun BillsAndBudgetsScreen(
                             Column {
                                 Text(bill.name, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "$cycleText · 提前 ${bill.remindDaysBefore} 天提醒" + if (!bill.enabled) "（已暂停）" else "",
+                                    text = "$cycleText · ${tr("-${bill.remindDaysBefore}d", "提前 ${bill.remindDaysBefore} 天", "-${bill.remindDaysBefore}h")}" +
+                                        if (!bill.enabled) tr(" (Paused)", "（暂停）", " (Jeda)") else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -205,9 +209,9 @@ fun BillsAndBudgetsScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SecondaryBtn("测试", { onPreviewBillReminder(bill) })
+                            SecondaryBtn(tr("Test", "测试", "Uji"), { onPreviewBillReminder(bill) })
                             if (!status.isPaidThisPeriod) {
-                                PrimaryBtn("已付", { onMarkBillPaid(bill, status.currentPeriodKey) })
+                                PrimaryBtn(tr("Paid", "已付", "Bayar"), { onMarkBillPaid(bill, status.currentPeriodKey) })
                             }
                         }
                     }
@@ -215,7 +219,6 @@ fun BillsAndBudgetsScreen(
             }
         }
 
-        // ---- 2. 月预算 ----
         item {
             Spacer(modifier = Modifier.height(4.dp))
             SurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
@@ -227,15 +230,19 @@ fun BillsAndBudgetsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("月预算", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("Monthly Budget", "月预算", "Bajet Bulanan"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            text = if (budgets.isEmpty()) "80% / 100% 自动提醒" else "已设 ${budgets.size} 项上限",
+                            text = if (budgets.isEmpty()) {
+                                tr("Alert at 80% / 100%", "80% / 100% 自动提醒", "Amaran 80% / 100%")
+                            } else {
+                                tr("${budgets.size} active limits", "已设 ${budgets.size} 项上限", "${budgets.size} had aktif")
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    PrimaryBtn("+ 预算", {
+                    PrimaryBtn(tr("+ Budget", "+ 预算", "+ Bajet"), {
                         editingBudgetCatId = null
                         showBudgetDialog = true
                     })
@@ -252,7 +259,11 @@ fun BillsAndBudgetsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("日额度预留待付月费", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        tr("Reserve unpaid bills in daily limit", "日额度预留待付月费", "Simpan bil dalam had harian"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = reserveBillsInDailyBudget,
                         onCheckedChange = onToggleReserveBills
@@ -265,7 +276,7 @@ fun BillsAndBudgetsScreen(
             item {
                 SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "暂无预算",
+                        text = tr("No budgets set", "暂无预算", "Tiada bajet"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -282,10 +293,10 @@ fun BillsAndBudgetsScreen(
                     thisMonth.breakdowns.firstOrNull { it.category.id == budget.categoryId }?.totalCents ?: 0L
                 }
                 val label = if (isTotal) {
-                    "💰 本月总消费预算"
+                    tr("💰 Monthly Total", "💰 本月总预算", "💰 Jumlah Bulanan")
                 } else {
                     val cat = Categories.byId(budget.categoryId)
-                    "${cat.emoji} ${cat.name}"
+                    "${cat.emoji} ${L10n.categoryName(cat.id, lang)}"
                 }
                 val ratio = if (budget.limitCents > 0L) spentCents.toFloat() / budget.limitCents.toFloat() else 0f
                 val pct = (ratio * 100f).toInt()
@@ -311,11 +322,7 @@ fun BillsAndBudgetsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(label, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "${pct}%",
-                                fontWeight = FontWeight.Bold,
-                                color = barColor
-                            )
+                            Text(text = "$pct%", fontWeight = FontWeight.Bold, color = barColor)
                         }
                         LinearProgressIndicator(
                             progress = { ratio.coerceIn(0f, 1f) },
@@ -331,12 +338,16 @@ fun BillsAndBudgetsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "已用 ${formatRM(spentCents)} / ${formatRM(budget.limitCents)}",
+                                text = "${formatRM(spentCents)} / ${formatRM(budget.limitCents)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (remaining >= 0) "剩余 ${formatRM(remaining)}" else "超支 ${formatRM(abs(remaining))}",
+                                text = if (remaining >= 0) {
+                                    tr("Left ${formatRM(remaining)}", "剩余 ${formatRM(remaining)}", "Baki ${formatRM(remaining)}")
+                                } else {
+                                    tr("Over ${formatRM(abs(remaining))}", "超支 ${formatRM(abs(remaining))}", "Lebih ${formatRM(abs(remaining))}")
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                                 color = barColor
@@ -414,6 +425,7 @@ private fun RecurringBillEditorDialog(
     var enabled by remember { mutableStateOf(initial?.enabled ?: true) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     val semantic = LedgerTheme.colors
+    val lang = LocalAppLang.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -423,11 +435,11 @@ private fun RecurringBillEditorDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (initial == null) "新增固定账单提醒" else "编辑固定账单")
+                Text(if (initial == null) tr("New Bill", "新增账单", "Bil Baru") else tr("Edit Bill", "编辑账单", "Edit Bil"))
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = semantic.danger, modifier = Modifier.size(18.dp))
-                        Text("删除", color = semantic.danger)
+                        Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
                     }
                 }
             }
@@ -439,32 +451,17 @@ private fun RecurringBillEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (initial == null) {
-                    Text("快捷模板", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedButton(onClick = {
-                            name = "房租"; cycle = BillCycle.MONTHLY; dueDayText = "1"; remindBeforeText = "3"; categoryId = Categories.HOUSING.id
-                        }) { Text("🏠 房租", fontSize = 12.sp) }
-                        OutlinedButton(onClick = {
-                            name = "Unifi 网费"; cycle = BillCycle.MONTHLY; dueDayText = "15"; remindBeforeText = "3"; categoryId = Categories.BILLS.id
-                        }) { Text("💡 网费/水电", fontSize = 12.sp) }
-                        OutlinedButton(onClick = {
-                            name = "车险 & 路税"; cycle = BillCycle.YEARLY; dueMonthText = "6"; dueDayText = "1"; remindBeforeText = "14"; categoryId = Categories.TRANSPORT.id
-                        }) { Text("🚗 车险年费", fontSize = 12.sp) }
-                    }
-                }
-
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("账单名称（如：房租、TNB、保险）") },
+                    label = { Text(tr("Name", "名称", "Nama")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("预计金额 (RM)") },
+                    label = { Text(tr("Amount (RM)", "金额 (RM)", "Jumlah (RM)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -475,7 +472,7 @@ private fun RecurringBillEditorDialog(
                         FilterChip(
                             selected = cycle == c,
                             onClick = { cycle = c },
-                            label = { Text("${c.label}账单") }
+                            label = { Text(L10n.cycleLabel(c, lang)) }
                         )
                     }
                 }
@@ -485,7 +482,7 @@ private fun RecurringBillEditorDialog(
                         OutlinedTextField(
                             value = dueMonthText,
                             onValueChange = { dueMonthText = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("月份") },
+                            label = { Text(tr("Month", "月份", "Bulan")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -494,7 +491,7 @@ private fun RecurringBillEditorDialog(
                     OutlinedTextField(
                         value = dueDayText,
                         onValueChange = { dueDayText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("到期日") },
+                        label = { Text(tr("Day", "到期日", "Hari")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -502,20 +499,20 @@ private fun RecurringBillEditorDialog(
                     OutlinedTextField(
                         value = remindBeforeText,
                         onValueChange = { remindBeforeText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("提前几天") },
+                        label = { Text(tr("Remind -d", "提前天数", "Awal (h)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                Text("记账分类", style = MaterialTheme.typography.labelMedium)
+                Text(tr("Category", "分类", "Kategori"), style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Categories.expenseCategories.forEach { cat ->
                         FilterChip(
                             selected = categoryId == cat.id,
                             onClick = { categoryId = cat.id },
-                            label = { Text("${cat.emoji} ${cat.name}", fontSize = 12.sp) }
+                            label = { Text("${cat.emoji} ${L10n.categoryName(cat.id, lang)}", fontSize = 12.sp) }
                         )
                     }
                 }
@@ -525,14 +522,14 @@ private fun RecurringBillEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("启用到期提醒通知")
+                    Text(tr("Enable reminder", "启用提醒", "Aktifkan peringatan"))
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
 
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("备注（如：银行账号/屋主）") },
+                    label = { Text(tr("Note", "备注", "Nota")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -558,10 +555,10 @@ private fun RecurringBillEditorDialog(
                     note = note.trim()
                 )
                 onSave(bill)
-            }) { Text("保存") }
+            }) { Text(tr("Save", "保存", "Simpan")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
         }
     )
 }
@@ -581,10 +578,11 @@ private fun BudgetEditorDialog(
         mutableStateOf(existing?.let { String.format(Locale.US, "%.0f", it.limitCents / 100.0) } ?: "")
     }
     val semantic = LedgerTheme.colors
+    val lang = LocalAppLang.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("设置月度预算上限") },
+        title = { Text(tr("Monthly Budget", "设置月预算", "Bajet Bulanan")) },
         text = {
             Column(
                 modifier = Modifier
@@ -592,18 +590,17 @@ private fun BudgetEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("选择预算对象", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(
                         selected = selectedCatId == BudgetLimit.TOTAL_BUDGET_ID,
                         onClick = { selectedCatId = BudgetLimit.TOTAL_BUDGET_ID },
-                        label = { Text("💰 本月总消费", fontSize = 12.sp) }
+                        label = { Text(tr("💰 Total", "💰 总预算", "💰 Jumlah"), fontSize = 12.sp) }
                     )
                     Categories.expenseCategories.forEach { cat ->
                         FilterChip(
                             selected = selectedCatId == cat.id,
                             onClick = { selectedCatId = cat.id },
-                            label = { Text("${cat.emoji} ${cat.name}", fontSize = 12.sp) }
+                            label = { Text("${cat.emoji} ${L10n.categoryName(cat.id, lang)}", fontSize = 12.sp) }
                         )
                     }
                 }
@@ -611,7 +608,7 @@ private fun BudgetEditorDialog(
                 OutlinedTextField(
                     value = limitText,
                     onValueChange = { limitText = it },
-                    label = { Text("每月预算上限 (RM)") },
+                    label = { Text(tr("Limit (RM)", "上限 (RM)", "Had (RM)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -623,16 +620,16 @@ private fun BudgetEditorDialog(
                 val amt = limitText.replace(",", "").toDoubleOrNull() ?: return@Button
                 val cents = (amt * 100.0).roundToLong()
                 if (cents > 0L) onSave(selectedCatId, cents)
-            }) { Text("保存") }
+            }) { Text(tr("Save", "保存", "Simpan")) }
         },
         dismissButton = {
             Row {
                 if (existing != null) {
                     TextButton(onClick = { onDelete(selectedCatId) }) {
-                        Text("移除预算", color = semantic.danger)
+                        Text(tr("Remove", "移除", "Buang"), color = semantic.danger)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("取消") }
+                TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
             }
         }
     )

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +35,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.BillScheduleHelper
 import com.autoledgermy.app.data.BudgetLimit
 import com.autoledgermy.app.data.Categories
@@ -53,11 +56,15 @@ import com.autoledgermy.app.data.CsvImporter
 import com.autoledgermy.app.data.DailyAllowanceCalculator
 import com.autoledgermy.app.data.ImpulseSavingsCalculator
 import com.autoledgermy.app.data.JsonBackupManager
+import com.autoledgermy.app.data.L10n
+import com.autoledgermy.app.data.LocalAppLang
 import com.autoledgermy.app.data.TimeRanges
 import com.autoledgermy.app.data.Transaction
 import com.autoledgermy.app.data.TransactionType
 import com.autoledgermy.app.data.WishlistStatus
 import com.autoledgermy.app.data.formatRM
+import com.autoledgermy.app.data.tr
+import com.autoledgermy.app.data.trLang
 import com.autoledgermy.app.parser.BankNotificationParser
 import com.autoledgermy.app.parser.ParseResult
 import com.autoledgermy.app.service.BankNotificationListenerService
@@ -72,6 +79,7 @@ import com.autoledgermy.app.ui.RulesAndTesterScreen
 import com.autoledgermy.app.ui.SettingsScreen
 import com.autoledgermy.app.ui.ThemeMode
 import com.autoledgermy.app.ui.WishlistScreen
+import com.autoledgermy.app.util.AutoStartHelper
 import com.autoledgermy.app.widget.LedgerWidgetProvider
 import java.io.File
 import java.time.LocalDate
@@ -120,55 +128,64 @@ class MainActivity : ComponentActivity() {
         val app = application as AutoLedgerApp
 
         setContent {
+            var appLanguage by remember { mutableStateOf(AppLanguage.fromCode(app.settings.appLanguage)) }
             var themeMode by remember { mutableStateOf(ThemeMode.fromKey(app.settings.themeMode)) }
             var themePreset by remember { mutableStateOf(AppThemePreset.fromKey(app.settings.themePreset)) }
 
-            AutoLedgerTheme(themeMode = themeMode, themePreset = themePreset) {
-                MainAppScaffold(
-                    app = app,
-                    refreshTick = permissionRefreshTick.intValue,
-                    openAddTrigger = openAddTxTick.intValue,
-                    themeMode = themeMode,
-                    themePreset = themePreset,
-                    onChangeThemeMode = {
-                        themeMode = it
-                        app.settings.themeMode = it.key
-                    },
-                    onChangeThemePreset = {
-                        themePreset = it
-                        app.settings.themePreset = it.key
-                    },
-                    isListenerEnabled = { isNotificationListenerEnabled() },
-                    isBatteryOptimized = { isAppBatteryOptimized() },
-                    onOpenListenerSettings = {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    },
-                    onOpenBatterySettings = { openBatteryUnrestrictedSettings() },
-                    onImportCsv = {
-                        importCsvLauncher.launch(
-                            arrayOf(
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                "text/csv",
-                                "text/comma-separated-values",
-                                "text/*",
-                                "*/*"
+            CompositionLocalProvider(LocalAppLang provides appLanguage) {
+                AutoLedgerTheme(themeMode = themeMode, themePreset = themePreset) {
+                    MainAppScaffold(
+                        app = app,
+                        refreshTick = permissionRefreshTick.intValue,
+                        openAddTrigger = openAddTxTick.intValue,
+                        appLanguage = appLanguage,
+                        themeMode = themeMode,
+                        themePreset = themePreset,
+                        onChangeLanguage = {
+                            appLanguage = it
+                            app.settings.appLanguage = it.code
+                            NotificationHelper.ensureChannels(this)
+                            LedgerWidgetProvider.refreshAll(this)
+                        },
+                        onChangeThemeMode = {
+                            themeMode = it
+                            app.settings.themeMode = it.key
+                        },
+                        onChangeThemePreset = {
+                            themePreset = it
+                            app.settings.themePreset = it.key
+                        },
+                        isListenerEnabled = { isNotificationListenerEnabled() },
+                        isBatteryOptimized = { isAppBatteryOptimized() },
+                        onOpenListenerSettings = { AutoStartHelper.openNotificationListenerSettings(this) },
+                        onOpenBatterySettings = { AutoStartHelper.openBatteryUnrestrictedSettings(this) },
+                        onOpenAutoStartSettings = { AutoStartHelper.openAutoStartSettings(this) },
+                        onImportCsv = {
+                            importCsvLauncher.launch(
+                                arrayOf(
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "text/*",
+                                    "*/*"
+                                )
                             )
-                        )
-                    },
-                    onExportCsv = {
-                        shareExportedFile(app.database.exportCsvToFile(cacheDir), "text/csv", "导出/分享 CSV 账单")
-                    },
-                    onExportJsonBackup = {
-                        shareExportedFile(
-                            JsonBackupManager.exportBackupToFile(app.database, cacheDir),
-                            "application/json",
-                            "保存/分享完整备份 (.json)"
-                        )
-                    },
-                    onImportJsonBackup = {
-                        importJsonLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
-                    }
-                )
+                        },
+                        onExportCsv = {
+                            shareExportedFile(app.database.exportCsvToFile(cacheDir), "text/csv", "MoneyDing CSV")
+                        },
+                        onExportJsonBackup = {
+                            shareExportedFile(
+                                JsonBackupManager.exportBackupToFile(app.database, cacheDir),
+                                "application/json",
+                                "MoneyDing Backup (.json)"
+                            )
+                        },
+                        onImportJsonBackup = {
+                            importJsonLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                        }
+                    )
+                }
             }
         }
     }
@@ -185,7 +202,7 @@ class MainActivity : ComponentActivity() {
         permissionRefreshTick.intValue += 1
         if (isNotificationListenerEnabled()) {
             runCatching {
-                android.service.notification.NotificationListenerService.requestRebind(
+                NotificationListenerService.requestRebind(
                     ComponentName(this, BankNotificationListenerService::class.java)
                 )
             }
@@ -195,40 +212,56 @@ class MainActivity : ComponentActivity() {
 
     private fun handleImportCsvUri(uri: Uri) {
         val app = application as AutoLedgerApp
+        val lang = AppLanguage.fromCode(app.settings.appLanguage)
         runCatching {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("无法读取所选文件")
+                ?: error("Cannot read file")
             val parsed = CsvImporter.parseBytes(bytes, app.database.getMerchantRules())
             if (parsed.parsedTransactions.isEmpty()) {
-                Toast.makeText(this, "未在表格中识别到有效金额记录，请确认选择的是有效的 .xlsx 或 .csv 文件", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    trLang(lang, "No valid amount found in file", "未识别到有效金额记录", "Tiada jumlah sah ditemui"),
+                    Toast.LENGTH_LONG
+                ).show()
                 return
             }
-            val (inserted, duplicateSkipped) = app.database.insertTransactionsBatch(parsed.parsedTransactions)
+            val (inserted, dupSkipped) = app.database.insertTransactionsBatch(parsed.parsedTransactions)
             LedgerWidgetProvider.refreshAll(this)
             Toast.makeText(
                 this,
-                "导入完成：新增 $inserted 条，跳过重复 $duplicateSkipped 条（忽略空/汇总行 ${parsed.skippedRows}）",
+                trLang(
+                    lang,
+                    "Imported: +$inserted, skipped dup: $dupSkipped",
+                    "导入完成：新增 $inserted 条，跳过重复 $dupSkipped 条",
+                    "Diimport: +$inserted, pendua dilangkau: $dupSkipped"
+                ),
                 Toast.LENGTH_LONG
             ).show()
         }.onFailure { e ->
-            Toast.makeText(this, "导入失败：${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Import error: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun handleImportJsonUri(uri: Uri) {
         val app = application as AutoLedgerApp
+        val lang = AppLanguage.fromCode(app.settings.appLanguage)
         runCatching {
             val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                ?: error("无法读取备份文件")
+                ?: error("Cannot read backup")
             val res = JsonBackupManager.restoreFromJson(app.database, text)
             LedgerWidgetProvider.refreshAll(this)
             Toast.makeText(
                 this,
-                "备份恢复完成：账单 +${res.transactionsInserted}，清单 ${res.wishlistImported}，固定账单 ${res.billsImported}，预算 ${res.budgetsImported}",
+                trLang(
+                    lang,
+                    "Restored: +${res.transactionsInserted} tx, ${res.wishlistImported} wishlist, ${res.billsImported} bills",
+                    "恢复完成：账单 +${res.transactionsInserted}，清单 ${res.wishlistImported}，固定账单 ${res.billsImported}",
+                    "Dipulih: +${res.transactionsInserted} rekod, ${res.wishlistImported} hajat, ${res.billsImported} bil"
+                ),
                 Toast.LENGTH_LONG
             ).show()
         }.onFailure { e ->
-            Toast.makeText(this, "备份恢复失败：${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Restore error: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -243,17 +276,6 @@ class MainActivity : ComponentActivity() {
         return !pm.isIgnoringBatteryOptimizations(packageName)
     }
 
-    private fun openBatteryUnrestrictedSettings() {
-        runCatching {
-            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:$packageName")
-            }
-            startActivity(intent)
-        }.onFailure {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
-    }
-
     private fun shareExportedFile(file: File, mimeType: String, chooserTitle: String) {
         runCatching {
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
@@ -265,7 +287,7 @@ class MainActivity : ComponentActivity() {
             }
             startActivity(Intent.createChooser(shareIntent, chooserTitle))
         }.onFailure { e ->
-            Toast.makeText(this, "导出失败：${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Export error: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -275,14 +297,17 @@ private fun MainAppScaffold(
     app: AutoLedgerApp,
     refreshTick: Int,
     openAddTrigger: Int,
+    appLanguage: AppLanguage,
     themeMode: ThemeMode,
     themePreset: AppThemePreset,
+    onChangeLanguage: (AppLanguage) -> Unit,
     onChangeThemeMode: (ThemeMode) -> Unit,
     onChangeThemePreset: (AppThemePreset) -> Unit,
     isListenerEnabled: () -> Boolean,
     isBatteryOptimized: () -> Boolean,
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
     onImportCsv: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJsonBackup: () -> Unit,
@@ -355,13 +380,17 @@ private fun MainAppScaffold(
             type = TransactionType.EXPENSE,
             merchant = bill.name,
             categoryId = bill.categoryId,
-            sourceApp = "固定账单",
-            note = "${bill.cycle.label}账单已付 ($periodKey)" + if (bill.note.isNotBlank()) " · ${bill.note}" else ""
+            sourceApp = "Bill",
+            note = "${L10n.cycleLabel(bill.cycle, appLanguage)} ($periodKey)" + if (bill.note.isNotBlank()) " · ${bill.note}" else ""
         )
         db.insertTransaction(tx)
         BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
         LedgerWidgetProvider.refreshAll(app)
-        Toast.makeText(app, "已标记「${bill.name}」本期已付并记入账单", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            app,
+            trLang(appLanguage, "Marked paid: ${bill.name}", "已付并入账：${bill.name}", "Dibayar: ${bill.name}"),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     Scaffold(
@@ -374,32 +403,32 @@ private fun MainAppScaffold(
                 NavigationBarItem(
                     selected = tabIndex == 0 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 0 },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "账本") },
-                    label = { Text("账本") }
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text(tr("Ledger", "账本", "Lejar")) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 1 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 1 },
-                    icon = { Icon(Icons.Default.BarChart, contentDescription = "统计") },
-                    label = { Text("统计") }
+                    icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                    label = { Text(tr("Stats", "统计", "Statistik")) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 2 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 2 },
-                    icon = { Icon(Icons.Default.Checklist, contentDescription = "清单") },
-                    label = { Text("清单") }
+                    icon = { Icon(Icons.Default.Checklist, contentDescription = null) },
+                    label = { Text(tr("Wishlist", "清单", "Hajat")) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 3 && !showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 3 },
-                    icon = { Icon(Icons.Default.EventRepeat, contentDescription = "提醒") },
-                    label = { Text("提醒") }
+                    icon = { Icon(Icons.Default.EventRepeat, contentDescription = null) },
+                    label = { Text(tr("Bills", "提醒", "Bil")) }
                 )
                 NavigationBarItem(
                     selected = tabIndex == 4 || showRulesPage,
                     onClick = { showRulesPage = false; tabIndex = 4 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "设置") },
-                    label = { Text("设置") }
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text(tr("Settings", "设置", "Tetapan")) }
                 )
             }
         }
@@ -414,9 +443,9 @@ private fun MainAppScaffold(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { showRulesPage = false }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "返回", "Kembali"))
                         }
-                        Text("返回设置", fontWeight = FontWeight.SemiBold)
+                        Text(tr("Settings", "返回设置", "Tetapan"), fontWeight = FontWeight.SemiBold)
                     }
                     RulesAndTesterScreen(
                         rules = rules,
@@ -425,7 +454,11 @@ private fun MainAppScaffold(
                             val updated = db.applyCategoryToMatchingExpenses(kw, catId)
                             Toast.makeText(
                                 app,
-                                if (updated > 0) "已保存规则，并同步更新了 $updated 笔历史账单" else "已保存商户分类规则",
+                                if (updated > 0) {
+                                    trLang(appLanguage, "Rule saved · synced $updated past records", "已保存并同步 $updated 笔历史账单", "Disimpan · $updated rekod dikemas kini")
+                                } else {
+                                    trLang(appLanguage, "Rule saved", "已保存规则", "Peraturan disimpan")
+                                },
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -433,8 +466,8 @@ private fun MainAppScaffold(
                         onSimulateNotification = { pkg, sourceName, title, text ->
                             when (val parsed = BankNotificationParser.parse(pkg, sourceName, title, text, db.getMerchantRules())) {
                                 is ParseResult.Ignored -> {
-                                    db.logNotification(pkg, title, text, "测试忽略：${parsed.reason}")
-                                    "已拦截忽略：${parsed.reason}"
+                                    db.logNotification(pkg, title, text, "Test ignored: ${parsed.reason}")
+                                    "Ignored: ${parsed.reason}"
                                 }
                                 is ParseResult.Success -> {
                                     val p = parsed.tx
@@ -448,7 +481,7 @@ private fun MainAppScaffold(
                                         rawText = "$title | $text"
                                     )
                                     val id = db.insertTransaction(tx)
-                                    db.logNotification(pkg, title, text, "已入账(测试)：${tx.category.name} ${formatRM(tx.amountCents)}")
+                                    db.logNotification(pkg, title, text, "Test logged: ${L10n.categoryName(tx.categoryId, appLanguage)} ${formatRM(tx.amountCents)}")
                                     if (settings.notifyOnAutoCapture) {
                                         NotificationHelper.showCaptureNotification(app, tx.copy(id = id))
                                     }
@@ -456,7 +489,7 @@ private fun MainAppScaffold(
                                         BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
                                     }
                                     LedgerWidgetProvider.refreshAll(app)
-                                    "解析成功并已入账：${tx.category.emoji} ${tx.category.name} · ${formatRM(tx.amountCents)} · ${tx.merchant}（类型：${tx.type.label}）"
+                                    "${tx.category.emoji} ${L10n.categoryName(tx.categoryId, appLanguage)} · ${formatRM(tx.amountCents)} · ${tx.merchant}"
                                 }
                             }
                         }
@@ -477,15 +510,20 @@ private fun MainAppScaffold(
                     openAddTrigger = openAddTrigger,
                     onOpenListenerSettings = onOpenListenerSettings,
                     onOpenBatterySettings = onOpenBatterySettings,
+                    onOpenAutoStartSettings = onOpenAutoStartSettings,
                     onGoToBudgets = { tabIndex = 3 },
                     onMarkBillPaid = markBillPaid,
                     onSaveTransaction = { tx, learnRule ->
                         if (tx.id == 0L) db.insertTransaction(tx) else db.updateTransaction(tx)
-                        if (learnRule && tx.merchant.isNotBlank() && tx.merchant != "手动记账") {
+                        if (learnRule && tx.merchant.isNotBlank() && tx.merchant != "Manual" && tx.merchant != "手动记账") {
                             db.upsertMerchantRule(tx.merchant, tx.categoryId)
                             val updated = db.applyCategoryToMatchingExpenses(tx.merchant, tx.categoryId)
                             if (updated > 1) {
-                                Toast.makeText(app, "已记住「${tx.merchant}」，并同步更新了 $updated 笔历史记录", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    app,
+                                    trLang(appLanguage, "Synced $updated past records", "已同步更新 $updated 笔历史记录", "$updated rekod lalu dikemas kini"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                         if (tx.type == TransactionType.EXPENSE) {
@@ -515,26 +553,15 @@ private fun MainAppScaffold(
                     onSaveItem = { item -> db.upsertWishlistItem(item) },
                     onDeleteItem = { id -> db.deleteWishlistItem(id) },
                     onSkipAndSave = { item ->
-                        db.upsertWishlistItem(
-                            item.copy(
-                                status = WishlistStatus.SKIPPED_SAVED,
-                                savingsUsedCents = 0L
-                            )
-                        )
+                        db.upsertWishlistItem(item.copy(status = WishlistStatus.SKIPPED_SAVED, savingsUsedCents = 0L))
                         Toast.makeText(
                             app,
-                            "克制住了！已将「${item.name}」的 ${formatRM(item.refPriceCents)} 存入反冲动省钱罐",
-                            Toast.LENGTH_LONG
+                            trLang(appLanguage, "Saved ${formatRM(item.refPriceCents)} to pool", "已省下 ${formatRM(item.refPriceCents)} 存入省钱罐", "Disimpan ${formatRM(item.refPriceCents)}"),
+                            Toast.LENGTH_SHORT
                         ).show()
                     },
                     onRestoreToWant = { item ->
-                        db.upsertWishlistItem(
-                            item.copy(
-                                status = WishlistStatus.WANT,
-                                savingsUsedCents = 0L
-                            )
-                        )
-                        Toast.makeText(app, "已移回待买清单", Toast.LENGTH_SHORT).show()
+                        db.upsertWishlistItem(item.copy(status = WishlistStatus.WANT, savingsUsedCents = 0L))
                     },
                     onConfirmPurchase = { item, actualCents, usedSavingsCents, recordExpense ->
                         db.upsertWishlistItem(
@@ -547,26 +574,20 @@ private fun MainAppScaffold(
                         if (recordExpense) {
                             val noteParts = mutableListOf<String>()
                             if (item.brand.isNotBlank()) noteParts += item.brand
-                            if (usedSavingsCents > 0L) noteParts += "愿望金抵扣 ${formatRM(usedSavingsCents)}"
+                            if (usedSavingsCents > 0L) noteParts += "Pool -${formatRM(usedSavingsCents)}"
                             val tx = Transaction(
                                 timestamp = System.currentTimeMillis(),
                                 amountCents = actualCents,
                                 type = TransactionType.EXPENSE,
                                 merchant = item.name,
                                 categoryId = Categories.SHOPPING.id,
-                                sourceApp = "想买清单",
+                                sourceApp = "Wishlist",
                                 note = noteParts.joinToString(" · ")
                             )
                             db.insertTransaction(tx)
                             BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
                             LedgerWidgetProvider.refreshAll(app)
                         }
-                        val msg = if (usedSavingsCents > 0L) {
-                            "已购买「${item.name}」，动用省钱罐 ${formatRM(usedSavingsCents)}"
-                        } else {
-                            "已标记购买「${item.name}」"
-                        }
-                        Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
                     }
                 )
 
@@ -596,11 +617,10 @@ private fun MainAppScaffold(
                             billId = bill.id,
                             billName = bill.name,
                             amountCents = bill.amountCents,
-                            cycleLabel = bill.cycle.label,
+                            cycleLabel = L10n.cycleLabel(bill.cycle, appLanguage),
                             daysUntilDue = info.daysUntilDue,
                             dueDateText = info.nextDueDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
                         )
-                        Toast.makeText(app, "已发送「${bill.name}」到期提醒通知，请下拉通知栏查看", Toast.LENGTH_SHORT).show()
                     },
                     onSaveBudget = { catId, limitCents ->
                         db.upsertBudget(catId, limitCents)
@@ -616,25 +636,30 @@ private fun MainAppScaffold(
                     settings = settings,
                     logs = logs,
                     rulesCount = rules.size,
+                    appLanguage = appLanguage,
                     themeMode = themeMode,
                     themePreset = themePreset,
+                    onChangeLanguage = onChangeLanguage,
                     onOpenRulesAndTester = { showRulesPage = true },
                     onChangeThemeMode = onChangeThemeMode,
                     onChangeThemePreset = onChangeThemePreset,
                     onOpenListenerSettings = onOpenListenerSettings,
                     onOpenBatterySettings = onOpenBatterySettings,
+                    onOpenAutoStartSettings = onOpenAutoStartSettings,
                     onTriggerWeeklyPreview = {
                         NotificationHelper.showWeeklyReportNotification(app, thisWeek, lastWeek)
-                        Toast.makeText(app, "已发送本周消费报告通知，请下拉通知栏查看", Toast.LENGTH_SHORT).show()
                     },
                     onTriggerMonthlyPreview = {
                         val prevMonth = today.minusMonths(1)
                         val hasLastMonth = lastMonth.count > 0
                         val target = if (hasLastMonth) lastMonth else thisMonth
                         val baseline = if (hasLastMonth) twoMonthsAgo else lastMonth
-                        val label = if (hasLastMonth) "${prevMonth.monthValue}月（上月）" else "${today.monthValue}月（本月预览）"
+                        val label = if (hasLastMonth) {
+                            "${prevMonth.year}-${"%02d".format(prevMonth.monthValue)}"
+                        } else {
+                            "${today.year}-${"%02d".format(today.monthValue)}"
+                        }
                         NotificationHelper.showMonthlyReportNotification(app, label, target, baseline)
-                        Toast.makeText(app, "已发送月度消费总结通知，请下拉通知栏查看", Toast.LENGTH_SHORT).show()
                     },
                     onImportCsv = onImportCsv,
                     onExportCsv = onExportCsv,

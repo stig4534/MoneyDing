@@ -17,9 +17,9 @@ class BankNotificationListenerService : NotificationListenerService() {
         val app = applicationContext as? AutoLedgerApp ?: return
         app.database.logNotification(
             applicationContext.packageName,
-            "监听服务",
-            "NotificationListenerService 已连接",
-            "服务在线"
+            "Listener",
+            "NotificationListenerService connected",
+            "Online"
         )
     }
 

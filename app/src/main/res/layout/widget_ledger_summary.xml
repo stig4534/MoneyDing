@@ -33,7 +33,7 @@
             android:paddingTop="4dp"
             android:paddingRight="10dp"
             android:paddingBottom="4dp"
-            android:text="+ 记一笔"
+            android:text="+ Add"
             android:textColor="@color/widget_btn_text"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -45,7 +45,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="今日还能花"
+        android:text="Today Left"
         android:textColor="@color/widget_subtext"
         android:textSize="11sp" />
 
@@ -66,7 +66,7 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="今日已花 RM 0.00"
+        android:text="Spent RM 0.00"
         android:textColor="@color/widget_subtext"
         android:textSize="11sp" />
 
@@ -92,9 +92,10 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/widget_week_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="本周支出"
+                android:text="This Week"
                 android:textColor="@color/widget_subtext"
                 android:textSize="10sp" />
 
@@ -115,9 +116,10 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/widget_month_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="本月支出"
+                android:text="This Month"
                 android:textColor="@color/widget_subtext"
                 android:textSize="10sp" />
 

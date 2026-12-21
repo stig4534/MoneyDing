@@ -32,10 +32,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-enum class ThemeMode(val key: String, val label: String) {
-    SYSTEM("SYSTEM", "跟随系统"),
-    LIGHT("LIGHT", "浅色"),
-    DARK("DARK", "深色");
+enum class ThemeMode(val key: String) {
+    SYSTEM("SYSTEM"),
+    LIGHT("LIGHT"),
+    DARK("DARK");
+
+    fun label(lang: com.autoledgermy.app.data.AppLanguage): String = when (this) {
+        SYSTEM -> com.autoledgermy.app.data.trLang(lang, "System", "跟随系统", "Sistem")
+        LIGHT -> com.autoledgermy.app.data.trLang(lang, "Light", "浅色", "Cerah")
+        DARK -> com.autoledgermy.app.data.trLang(lang, "Dark", "深色", "Gelap")
+    }
 
     companion object {
         fun fromKey(k: String): ThemeMode = entries.firstOrNull { it.key == k } ?: SYSTEM
@@ -44,15 +50,27 @@ enum class ThemeMode(val key: String, val label: String) {
 
 enum class AppThemePreset(
     val key: String,
-    val label: String,
-    val subtitle: String,
     val swatchLight: Color,
     val swatchDark: Color
 ) {
-    EMERALD("EMERALD", "翡翠", "青绿", Color(0xFF0D6E6E), Color(0xFF2DD4BF)),
-    WARM_CREAM("WARM_CREAM", "暖纸", "焦糖", Color(0xFFB45309), Color(0xFFF59E0B)),
-    OLED_MINIMAL("OLED_MINIMAL", "纯黑", "OLED", Color(0xFF18181B), Color(0xFF000000)),
-    DYNAMIC("DYNAMIC", "动态", "壁纸", Color(0xFF4F46E5), Color(0xFF818CF8));
+    EMERALD("EMERALD", Color(0xFF0D6E6E), Color(0xFF2DD4BF)),
+    WARM_CREAM("WARM_CREAM", Color(0xFFB45309), Color(0xFFF59E0B)),
+    OLED_MINIMAL("OLED_MINIMAL", Color(0xFF18181B), Color(0xFF000000)),
+    DYNAMIC("DYNAMIC", Color(0xFF4F46E5), Color(0xFF818CF8));
+
+    fun label(lang: com.autoledgermy.app.data.AppLanguage): String = when (this) {
+        EMERALD -> com.autoledgermy.app.data.trLang(lang, "Emerald", "翡翠", "Zamrud")
+        WARM_CREAM -> com.autoledgermy.app.data.trLang(lang, "Warm", "暖纸", "Hangat")
+        OLED_MINIMAL -> com.autoledgermy.app.data.trLang(lang, "OLED", "纯黑", "OLED")
+        DYNAMIC -> com.autoledgermy.app.data.trLang(lang, "Dynamic", "动态", "Dinamik")
+    }
+
+    fun subtitle(lang: com.autoledgermy.app.data.AppLanguage): String = when (this) {
+        EMERALD -> com.autoledgermy.app.data.trLang(lang, "Teal", "青绿", "Hijau")
+        WARM_CREAM -> com.autoledgermy.app.data.trLang(lang, "Amber", "焦糖", "Karamel")
+        OLED_MINIMAL -> com.autoledgermy.app.data.trLang(lang, "Black", "OLED", "Hitam")
+        DYNAMIC -> com.autoledgermy.app.data.trLang(lang, "Wallpaper", "壁纸", "Tema")
+    }
 
     companion object {
         fun fromKey(k: String): AppThemePreset = entries.firstOrNull { it.key == k } ?: EMERALD

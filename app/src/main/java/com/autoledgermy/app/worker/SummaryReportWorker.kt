@@ -7,8 +7,11 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.autoledgermy.app.AutoLedgerApp
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.BillScheduleHelper
+import com.autoledgermy.app.data.L10n
 import com.autoledgermy.app.data.TimeRanges
+import com.autoledgermy.app.data.trLang
 import com.autoledgermy.app.service.NotificationHelper
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -47,6 +50,7 @@ class SummaryReportWorker(
         }
 
         // 2. 每月/上月消费报告（每月 1 号 09:00 后触发一次）
+        val lang = AppLanguage.fromCode(settings.appLanguage)
         if (settings.monthlyReportEnabled) {
             val prevMonth = today.minusMonths(1)
             val monthKey = "${prevMonth.year}-${prevMonth.monthValue}"
@@ -58,7 +62,12 @@ class SummaryReportWorker(
                 val (prev2Start, prev2End) = TimeRanges.twoMonthsAgoRange(today)
                 val lastMonthSummary = db.summarizeRange(lastMStart, lastMEnd)
                 val prev2Summary = db.summarizeRange(prev2Start, prev2End)
-                val label = "${prevMonth.monthValue}月（上月）"
+                val label = trLang(
+                    lang,
+                    "${prevMonth.year}-${"%02d".format(prevMonth.monthValue)}",
+                    "${prevMonth.monthValue}月（上月）",
+                    "Bulan ${prevMonth.monthValue}"
+                )
                 NotificationHelper.showMonthlyReportNotification(
                     applicationContext,
                     label,
@@ -79,7 +88,7 @@ class SummaryReportWorker(
                     billId = bill.id,
                     billName = bill.name,
                     amountCents = bill.amountCents,
-                    cycleLabel = bill.cycle.label,
+                    cycleLabel = L10n.cycleLabel(bill.cycle, lang),
                     daysUntilDue = info.daysUntilDue,
                     dueDateText = info.nextDueDate.format(dateFmt)
                 )

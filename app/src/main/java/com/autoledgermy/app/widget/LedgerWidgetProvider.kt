@@ -10,10 +10,12 @@ import android.widget.RemoteViews
 import com.autoledgermy.app.AutoLedgerApp
 import com.autoledgermy.app.MainActivity
 import com.autoledgermy.app.R
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.BudgetLimit
 import com.autoledgermy.app.data.DailyAllowanceCalculator
 import com.autoledgermy.app.data.TimeRanges
 import com.autoledgermy.app.data.formatRM
+import com.autoledgermy.app.data.trLang
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -51,6 +53,7 @@ class LedgerWidgetProvider : AppWidgetProvider() {
                 val app = context.applicationContext as? AutoLedgerApp
                 val db = app?.database ?: com.autoledgermy.app.data.LedgerDatabase(context.applicationContext)
                 val settings = app?.settings ?: com.autoledgermy.app.data.AppSettings(context.applicationContext)
+                val lang = AppLanguage.fromCode(settings.appLanguage)
                 val today = LocalDate.now()
 
                 val (weekStart, weekEnd) = TimeRanges.thisWeekRange(today)
@@ -68,28 +71,42 @@ class LedgerWidgetProvider : AppWidgetProvider() {
                     today = today
                 )
 
+                views.setTextViewText(R.id.widget_add_btn, trLang(lang, "+ Add", "+ 记一笔", "+ Rekod"))
+
                 if (daily.hasMonthlyBudget) {
                     if (daily.todayRemainingCents >= 0L) {
-                        views.setTextViewText(R.id.widget_hero_title, "今日可用")
+                        views.setTextViewText(R.id.widget_hero_title, trLang(lang, "Today Left", "今日可用", "Baki Hari Ini"))
                         views.setTextViewText(R.id.widget_hero_amount, formatRM(daily.todayRemainingCents))
                         views.setTextViewText(
                             R.id.widget_hero_sub,
-                            "已花 ${formatRM(daily.todaySpentCents)} · 剩 ${daily.remainingDaysIncludingToday} 天"
+                            trLang(
+                                lang,
+                                "Spent ${formatRM(daily.todaySpentCents)} · ${daily.remainingDaysIncludingToday}d left",
+                                "已花 ${formatRM(daily.todaySpentCents)} · 剩 ${daily.remainingDaysIncludingToday} 天",
+                                "Belanja ${formatRM(daily.todaySpentCents)} · baki ${daily.remainingDaysIncludingToday}h"
+                            )
                         )
                     } else {
-                        views.setTextViewText(R.id.widget_hero_title, "今日超支")
+                        views.setTextViewText(R.id.widget_hero_title, trLang(lang, "Today Over", "今日超支", "Lebih Hari Ini"))
                         views.setTextViewText(R.id.widget_hero_amount, "-${formatRM(abs(daily.todayRemainingCents))}")
                         views.setTextViewText(
                             R.id.widget_hero_sub,
-                            "已花 ${formatRM(daily.todaySpentCents)} · 明日 ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}"
+                            trLang(
+                                lang,
+                                "Spent ${formatRM(daily.todaySpentCents)} · Tmr ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}",
+                                "已花 ${formatRM(daily.todaySpentCents)} · 明日 ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}",
+                                "Belanja ${formatRM(daily.todaySpentCents)} · Esok ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}"
+                            )
                         )
                     }
                 } else {
-                    views.setTextViewText(R.id.widget_hero_title, "今日支出")
+                    views.setTextViewText(R.id.widget_hero_title, trLang(lang, "Today", "今日支出", "Hari Ini"))
                     views.setTextViewText(R.id.widget_hero_amount, formatRM(daily.todaySpentCents))
-                    views.setTextViewText(R.id.widget_hero_sub, "点开可设月预算")
+                    views.setTextViewText(R.id.widget_hero_sub, trLang(lang, "Set monthly budget", "点开可设月预算", "Tetapkan bajet bulanan"))
                 }
 
+                views.setTextViewText(R.id.widget_week_label, trLang(lang, "This Week", "本周支出", "Minggu Ini"))
+                views.setTextViewText(R.id.widget_month_label, trLang(lang, "This Month", "本月支出", "Bulan Ini"))
                 views.setTextViewText(R.id.widget_week_amount, formatRM(weekSummary.expenseCents))
                 views.setTextViewText(R.id.widget_month_amount, formatRM(daily.monthSpentCents))
             }

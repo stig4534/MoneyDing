@@ -1,35 +1,38 @@
 package com.autoledgermy.app.service
 
 import android.content.Context
+import com.autoledgermy.app.AutoLedgerApp
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.BudgetLimit
 import com.autoledgermy.app.data.Categories
+import com.autoledgermy.app.data.L10n
 import com.autoledgermy.app.data.LedgerDatabase
 import com.autoledgermy.app.data.TimeRanges
+import com.autoledgermy.app.data.trLang
 import java.time.LocalDate
 
 object BudgetAlertChecker {
     fun checkAfterExpense(context: Context, db: LedgerDatabase, categoryId: String) {
         val budgets = db.getBudgets()
         if (budgets.isEmpty()) return
+        val lang = AppLanguage.fromCode((context.applicationContext as? AutoLedgerApp)?.settings?.appLanguage)
 
         val today = LocalDate.now()
         val monthKey = "%04d-%02d".format(today.year, today.monthValue)
         val (start, end) = TimeRanges.thisMonthRange(today)
         val summary = db.summarizeRange(start, end)
 
-        // 1. 检查本月总预算
         budgets.firstOrNull { it.categoryId == BudgetLimit.TOTAL_BUDGET_ID }?.let { totalBudget ->
             evaluateOne(
                 context = context,
                 db = db,
                 budget = totalBudget,
-                label = "本月总消费",
+                label = trLang(lang, "Monthly Total", "本月总消费", "Jumlah Bulanan"),
                 spentCents = summary.expenseCents,
                 monthKey = monthKey
             )
         }
 
-        // 2. 检查对应分类预算
         budgets.firstOrNull { it.categoryId == categoryId }?.let { catBudget ->
             val catSpent = summary.breakdowns.firstOrNull { it.category.id == categoryId }?.totalCents ?: 0L
             val cat = Categories.byId(categoryId)
@@ -37,7 +40,7 @@ object BudgetAlertChecker {
                 context = context,
                 db = db,
                 budget = catBudget,
-                label = "${cat.emoji} ${cat.name}",
+                label = "${cat.emoji} ${L10n.categoryName(cat.id, lang)}",
                 spentCents = catSpent,
                 monthKey = monthKey
             )

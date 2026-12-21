@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -63,15 +62,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autoledgermy.app.data.AppLanguage
 import com.autoledgermy.app.data.BillScheduleHelper
 import com.autoledgermy.app.data.BudgetLimit
 import com.autoledgermy.app.data.Categories
 import com.autoledgermy.app.data.DailyAllowanceInfo
+import com.autoledgermy.app.data.L10n
+import com.autoledgermy.app.data.LocalAppLang
 import com.autoledgermy.app.data.PeriodSummary
 import com.autoledgermy.app.data.RecurringBill
 import com.autoledgermy.app.data.Transaction
 import com.autoledgermy.app.data.TransactionType
 import com.autoledgermy.app.data.formatRM
+import com.autoledgermy.app.data.tr
+import com.autoledgermy.app.util.AutoStartHelper
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Date
@@ -94,6 +98,7 @@ fun OverviewScreen(
     openAddTrigger: Int,
     onOpenListenerSettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
     onGoToBudgets: () -> Unit,
     onMarkBillPaid: (RecurringBill, String) -> Unit,
     onSaveTransaction: (Transaction, Boolean) -> Unit,
@@ -110,29 +115,34 @@ fun OverviewScreen(
     var selectedSourceFilter by remember { mutableStateOf("ALL") }
     var selectedCategoryFilter by remember { mutableStateOf("ALL") }
 
-    val dateHeaderFmt = remember { SimpleDateFormat("M月d日 E", Locale.SIMPLIFIED_CHINESE) }
+    val lang = LocalAppLang.current
+    val dateHeaderFmt = remember(lang) {
+        when (lang) {
+            AppLanguage.ZH -> SimpleDateFormat("M月d日 E", Locale.SIMPLIFIED_CHINESE)
+            AppLanguage.MS -> SimpleDateFormat("d MMM, E", Locale("ms", "MY"))
+            AppLanguage.EN -> SimpleDateFormat("d MMM, E", Locale.ENGLISH)
+        }
+    }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val today = LocalDate.now()
     val semantic = LedgerTheme.colors
+    val showAutoStartTip = remember { AutoStartHelper.isAggressiveOem() }
 
-    val filteredTransactions = remember(transactions, searchQuery, selectedSourceFilter, selectedCategoryFilter) {
+    val filteredTransactions = remember(transactions, searchQuery, selectedSourceFilter, selectedCategoryFilter, lang) {
         val q = searchQuery.trim().lowercase(Locale.ROOT)
         transactions.filter { tx ->
             val matchQuery = q.isEmpty() ||
                 tx.merchant.lowercase(Locale.ROOT).contains(q) ||
                 tx.note.lowercase(Locale.ROOT).contains(q) ||
-                tx.category.name.lowercase(Locale.ROOT).contains(q) ||
+                L10n.categoryName(tx.categoryId, lang).lowercase(Locale.ROOT).contains(q) ||
                 tx.sourceApp.lowercase(Locale.ROOT).contains(q)
-            val matchSource = when (selectedSourceFilter) {
-                "ALL" -> true
-                else -> tx.sourceApp.equals(selectedSourceFilter, ignoreCase = true)
-            }
+            val matchSource = selectedSourceFilter == "ALL" || tx.sourceApp.equals(selectedSourceFilter, ignoreCase = true)
             val matchCat = selectedCategoryFilter == "ALL" || tx.categoryId == selectedCategoryFilter
             matchQuery && matchSource && matchCat
         }
     }
 
-    val grouped = remember(filteredTransactions) {
+    val grouped = remember(filteredTransactions, dateHeaderFmt) {
         filteredTransactions.groupBy { dateHeaderFmt.format(Date(it.timestamp)) }
     }
 
@@ -153,7 +163,7 @@ fun OverviewScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "手动记账")
+                Icon(Icons.Default.Add, contentDescription = tr("Add", "记账", "Rekod"))
             }
         }
     ) { innerPadding ->
@@ -165,19 +175,19 @@ fun OverviewScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 仅在缺失关键权限时出现，正常运行时保持零噪音（Dieter Rams #5 Unobtrusive）
             if (!listenerEnabled || batteryOptimized) {
                 item {
                     PermissionBanner(
                         listenerEnabled = listenerEnabled,
                         batteryOptimized = batteryOptimized,
+                        showAutoStart = showAutoStartTip,
                         onOpenListenerSettings = onOpenListenerSettings,
-                        onOpenBatterySettings = onOpenBatterySettings
+                        onOpenBatterySettings = onOpenBatterySettings,
+                        onOpenAutoStartSettings = onOpenAutoStartSettings
                     )
                 }
             }
 
-            // 7 天内即将到期的固定账单快捷提醒条
             if (dueSoonBills.isNotEmpty()) {
                 item {
                     SurfaceCard(
@@ -189,16 +199,20 @@ fun OverviewScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "近期固定账单待付（${dueSoonBills.size} 笔）",
+                                text = tr(
+                                    "Upcoming Bills (${dueSoonBills.size})",
+                                    "待付账单 (${dueSoonBills.size})",
+                                    "Bil Akan Datang (${dueSoonBills.size})"
+                                ),
                                 fontWeight = FontWeight.SemiBold,
                                 color = semantic.warning,
                                 style = MaterialTheme.typography.labelLarge
                             )
                             dueSoonBills.take(3).forEach { (bill, info) ->
                                 val dueLabel = when {
-                                    info.daysUntilDue < 0 -> "已逾期 ${abs(info.daysUntilDue)} 天"
-                                    info.daysUntilDue == 0L -> "今天到期"
-                                    else -> "${info.daysUntilDue} 天后到期"
+                                    info.daysUntilDue < 0 -> tr("Overdue ${abs(info.daysUntilDue)}d", "逾期 ${abs(info.daysUntilDue)} 天", "Lewat ${abs(info.daysUntilDue)}h")
+                                    info.daysUntilDue == 0L -> tr("Due today", "今天到期", "Tamat hari ini")
+                                    else -> tr("In ${info.daysUntilDue}d", "${info.daysUntilDue} 天后", "Dalam ${info.daysUntilDue}h")
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -213,13 +227,13 @@ fun OverviewScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "${bill.cycle.label} · $dueLabel",
+                                            text = "${L10n.cycleLabel(bill.cycle, lang)} · $dueLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = semantic.warning
                                         )
                                     }
                                     TextButton(onClick = { onMarkBillPaid(bill, info.currentPeriodKey) }) {
-                                        Text("已付入账", color = semantic.warning, fontWeight = FontWeight.SemiBold)
+                                        Text(tr("Paid", "已付", "Bayar"), color = semantic.warning, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -228,7 +242,6 @@ fun OverviewScreen(
                 }
             }
 
-            // 主英雄驾驶舱卡片：今日还能花（动态日额度） + 本月消费进度
             item {
                 HeroBalanceCard(
                     daily = dailyAllowance,
@@ -239,7 +252,6 @@ fun OverviewScreen(
                 )
             }
 
-            // Bento 双列指标卡：本周 vs 上月
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -247,10 +259,10 @@ fun OverviewScreen(
                 ) {
                     val diffWeek = thisWeek.expenseCents - lastWeek.expenseCents
                     val weekSub = when {
-                        lastWeek.expenseCents == 0L -> "${thisWeek.count} 笔消费"
-                        diffWeek > 0 -> "比上周 +${formatRM(diffWeek)}"
-                        diffWeek < 0 -> "比上周省 ${formatRM(abs(diffWeek))}"
-                        else -> "与上周持平"
+                        lastWeek.expenseCents == 0L -> tr("${thisWeek.count} tx", "${thisWeek.count} 笔", "${thisWeek.count} rekod")
+                        diffWeek > 0 -> tr("+${formatRM(diffWeek)} vs last wk", "比上周 +${formatRM(diffWeek)}", "+${formatRM(diffWeek)} mgg lalu")
+                        diffWeek < 0 -> tr("-${formatRM(abs(diffWeek))} vs last wk", "比上周省 ${formatRM(abs(diffWeek))}", "-${formatRM(abs(diffWeek))} mgg lalu")
+                        else -> tr("Same as last wk", "与上周持平", "Sama mgg lalu")
                     }
                     val weekSubColor = when {
                         lastWeek.expenseCents == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -260,33 +272,32 @@ fun OverviewScreen(
                     }
                     MiniMetricCard(
                         modifier = Modifier.weight(1f),
-                        title = "本周消费",
+                        title = tr("This Week", "本周消费", "Minggu Ini"),
                         amount = formatRM(thisWeek.expenseCents),
                         subtitle = weekSub,
                         subtitleColor = weekSubColor
                     )
                     MiniMetricCard(
                         modifier = Modifier.weight(1f),
-                        title = "上月消费",
+                        title = tr("Last Month", "上月消费", "Bulan Lepas"),
                         amount = formatRM(lastMonth.expenseCents),
-                        subtitle = "${lastMonth.count} 笔 · 收入 ${formatRM(thisMonth.incomeCents)}",
+                        subtitle = tr("${lastMonth.count} tx · In ${formatRM(thisMonth.incomeCents)}", "${lastMonth.count} 笔 · 收入 ${formatRM(thisMonth.incomeCents)}", "${lastMonth.count} · Masuk ${formatRM(thisMonth.incomeCents)}"),
                         subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // 极简搜索 + 胶囊筛选条
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("搜索账单", fontSize = 13.sp) },
+                        placeholder = { Text(tr("Search", "搜索账单", "Cari"), fontSize = 13.sp) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "清除", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Close, contentDescription = tr("Clear", "清除", "Padam"), modifier = Modifier.size(18.dp))
                                 }
                             }
                         },
@@ -303,7 +314,7 @@ fun OverviewScreen(
                                     selectedSourceFilter = "ALL"
                                     selectedCategoryFilter = "ALL"
                                 },
-                                label = { Text("全部", fontSize = 12.sp) }
+                                label = { Text(tr("All", "全部", "Semua"), fontSize = 12.sp) }
                             )
                         }
                         item {
@@ -330,14 +341,13 @@ fun OverviewScreen(
                                 onClick = {
                                     selectedCategoryFilter = if (selectedCategoryFilter == cat.id) "ALL" else cat.id
                                 },
-                                label = { Text("${cat.emoji} ${cat.name}", fontSize = 12.sp) }
+                                label = { Text("${cat.emoji} ${L10n.categoryName(cat.id, lang)}", fontSize = 12.sp) }
                             )
                         }
                     }
                 }
             }
 
-            // 列表小标题
             item {
                 val isFiltered = searchQuery.isNotBlank() || selectedSourceFilter != "ALL" || selectedCategoryFilter != "ALL"
                 val filteredSum = filteredTransactions
@@ -351,7 +361,11 @@ fun OverviewScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isFiltered) "筛选 · ${filteredTransactions.size} 笔" else "账单",
+                        text = if (isFiltered) {
+                            tr("Filtered (${filteredTransactions.size})", "筛选 · ${filteredTransactions.size} 笔", "Tapis (${filteredTransactions.size})")
+                        } else {
+                            tr("Transactions", "账单", "Rekod")
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -376,7 +390,11 @@ fun OverviewScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (transactions.isEmpty()) "暂无记录" else "无匹配记录",
+                                text = if (transactions.isEmpty()) {
+                                    tr("No records yet", "暂无记录", "Tiada rekod")
+                                } else {
+                                    tr("No matches", "无匹配记录", "Tiada padanan")
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -476,7 +494,11 @@ private fun HeroBalanceCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (daily.todayRemainingCents >= 0L) "今日可用" else "今日超支",
+                        text = if (daily.todayRemainingCents >= 0L) {
+                            tr("Today Left", "今日可用", "Baki Hari Ini")
+                        } else {
+                            tr("Today Over", "今日超支", "Lebih Hari Ini")
+                        },
                         color = semantic.heroMuted,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -486,7 +508,7 @@ private fun HeroBalanceCard(
                         modifier = Modifier.clickable(onClick = onGoToBudgets)
                     ) {
                         Text(
-                            text = "剩 ${daily.remainingDaysIncludingToday} 天",
+                            text = tr("${daily.remainingDaysIncludingToday}d left", "剩 ${daily.remainingDaysIncludingToday} 天", "Baki ${daily.remainingDaysIncludingToday}h"),
                             color = semantic.heroContent,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -508,9 +530,17 @@ private fun HeroBalanceCard(
                 )
 
                 val dailyDetail = if (daily.todayRemainingCents >= 0L) {
-                    "今日已花 ${formatRM(daily.todaySpentCents)} / ${formatRM(daily.todayBaseAllowanceCents)}"
+                    tr(
+                        "Spent ${formatRM(daily.todaySpentCents)} / ${formatRM(daily.todayBaseAllowanceCents)}",
+                        "今日已花 ${formatRM(daily.todaySpentCents)} / ${formatRM(daily.todayBaseAllowanceCents)}",
+                        "Belanja ${formatRM(daily.todaySpentCents)} / ${formatRM(daily.todayBaseAllowanceCents)}"
+                    )
                 } else {
-                    "今日已花 ${formatRM(daily.todaySpentCents)} · 明日日均 ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}"
+                    tr(
+                        "Spent ${formatRM(daily.todaySpentCents)} · Tmr ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}/d",
+                        "今日已花 ${formatRM(daily.todaySpentCents)} · 明日日均 ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}",
+                        "Belanja ${formatRM(daily.todaySpentCents)} · Esok ${formatRM(daily.tomorrowProjectedDailyCents.coerceAtLeast(0L))}/h"
+                    )
                 }
                 Text(
                     text = dailyDetail,
@@ -535,13 +565,13 @@ private fun HeroBalanceCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "本月 ${formatRM(thisMonth.expenseCents)}",
+                        text = tr("Month ${formatRM(thisMonth.expenseCents)}", "本月 ${formatRM(thisMonth.expenseCents)}", "Bulan ${formatRM(thisMonth.expenseCents)}"),
                         color = semantic.heroContent,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "预算 ${formatRM(limit)} · ${(ratio * 100).toInt()}%",
+                        text = tr("Budget ${formatRM(limit)} · ${(ratio * 100).toInt()}%", "预算 ${formatRM(limit)} · ${(ratio * 100).toInt()}%", "Bajet ${formatRM(limit)} · ${(ratio * 100).toInt()}%"),
                         color = semantic.heroMuted,
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                     )
@@ -562,7 +592,7 @@ private fun HeroBalanceCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "本月支出",
+                        text = tr("This Month", "本月支出", "Bulan Ini"),
                         color = semantic.heroMuted,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -572,7 +602,7 @@ private fun HeroBalanceCard(
                         modifier = Modifier.clickable(onClick = onGoToBudgets)
                     ) {
                         Text(
-                            text = "设预算",
+                            text = tr("Set Budget", "设预算", "Set Bajet"),
                             color = semantic.heroContent,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -591,10 +621,10 @@ private fun HeroBalanceCard(
 
                 val diffMonth = thisMonth.expenseCents - lastMonth.expenseCents
                 val compare = when {
-                    lastMonth.expenseCents == 0L -> "今日 ${formatRM(daily.todaySpentCents)} · ${thisMonth.count} 笔"
-                    diffMonth > 0 -> "今日 ${formatRM(daily.todaySpentCents)} · 较上月 +${formatRM(diffMonth)}"
-                    diffMonth < 0 -> "今日 ${formatRM(daily.todaySpentCents)} · 较上月省 ${formatRM(abs(diffMonth))}"
-                    else -> "今日 ${formatRM(daily.todaySpentCents)} · 与上月持平"
+                    lastMonth.expenseCents == 0L -> tr("Today ${formatRM(daily.todaySpentCents)} · ${thisMonth.count} tx", "今日 ${formatRM(daily.todaySpentCents)} · ${thisMonth.count} 笔", "Hari ini ${formatRM(daily.todaySpentCents)} · ${thisMonth.count}")
+                    diffMonth > 0 -> tr("Today ${formatRM(daily.todaySpentCents)} · +${formatRM(diffMonth)} vs last mo", "今日 ${formatRM(daily.todaySpentCents)} · 较上月 +${formatRM(diffMonth)}", "Hari ini ${formatRM(daily.todaySpentCents)} · +${formatRM(diffMonth)}")
+                    diffMonth < 0 -> tr("Today ${formatRM(daily.todaySpentCents)} · -${formatRM(abs(diffMonth))} vs last mo", "今日 ${formatRM(daily.todaySpentCents)} · 较上月省 ${formatRM(abs(diffMonth))}", "Hari ini ${formatRM(daily.todaySpentCents)} · -${formatRM(abs(diffMonth))}")
+                    else -> tr("Today ${formatRM(daily.todaySpentCents)} · Flat vs last mo", "今日 ${formatRM(daily.todaySpentCents)} · 与上月持平", "Hari ini ${formatRM(daily.todaySpentCents)} · Sama")
                 }
                 Text(
                     text = compare,
@@ -610,8 +640,10 @@ private fun HeroBalanceCard(
 private fun PermissionBanner(
     listenerEnabled: Boolean,
     batteryOptimized: Boolean,
+    showAutoStart: Boolean,
     onOpenListenerSettings: () -> Unit,
-    onOpenBatterySettings: () -> Unit
+    onOpenBatterySettings: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit
 ) {
     val semantic = LedgerTheme.colors
     SurfaceCard(
@@ -628,7 +660,11 @@ private fun PermissionBanner(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (!listenerEnabled) "开启「通知使用权」启动自动记账" else "建议设为「电池无限制」防后台漏记",
+                    text = if (!listenerEnabled) {
+                        tr("Allow notification access", "请开启通知使用权", "Benarkan akses notifikasi")
+                    } else {
+                        tr("Keep running in background", "建议放行后台与自启动", "Benarkan jalan di latar")
+                    },
                     fontWeight = FontWeight.SemiBold,
                     color = semantic.warning,
                     style = MaterialTheme.typography.titleSmall
@@ -636,10 +672,13 @@ private fun PermissionBanner(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!listenerEnabled) {
-                    PrimaryBtn("开启通知权限", onOpenListenerSettings, Modifier.weight(1f))
+                    PrimaryBtn(tr("Notif Access", "通知权限", "Akses Notis"), onOpenListenerSettings)
                 }
                 if (batteryOptimized) {
-                    SecondaryBtn("电池无限制", onOpenBatterySettings, Modifier.weight(1f))
+                    SecondaryBtn(tr("Battery", "电池设置", "Bateri"), onOpenBatterySettings)
+                }
+                if (showAutoStart) {
+                    SecondaryBtn(tr("Autostart", "自启动", "Auto-mula"), onOpenAutoStartSettings)
                 }
             }
         }
@@ -685,6 +724,7 @@ fun TransactionRow(
     timeText: String,
     onClick: () -> Unit
 ) {
+    val lang = LocalAppLang.current
     val cat = tx.category
     val semantic = LedgerTheme.colors
     SurfaceCard(
@@ -723,12 +763,12 @@ fun TransactionRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = cat.name,
+                        text = L10n.categoryName(cat.id, lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = cat.color
                     )
                     Text(
-                        text = "· ${tx.sourceApp} · $timeText",
+                        text = "· ${L10n.sourceLabel(tx.sourceApp, lang)} · $timeText",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -763,7 +803,7 @@ fun TransactionRow(
                 )
                 if (tx.type == TransactionType.TRANSFER) {
                     Text(
-                        text = "不计消费",
+                        text = tr("Excluded", "不计消费", "Dikecuali"),
                         style = MaterialTheme.typography.labelSmall,
                         color = semantic.info
                     )
@@ -792,6 +832,7 @@ fun TransactionEditorDialog(
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var rememberRule by remember { mutableStateOf(initial != null) }
     val semantic = LedgerTheme.colors
+    val lang = LocalAppLang.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -801,17 +842,17 @@ fun TransactionEditorDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (initial == null) "手动记一笔" else "编辑账单")
+                Text(if (initial == null) tr("New Entry", "手动记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"))
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "删除",
+                            contentDescription = tr("Delete", "删除", "Padam"),
                             tint = semantic.danger,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("删除", color = semantic.danger)
+                        Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
                     }
                 }
             }
@@ -835,7 +876,7 @@ fun TransactionEditorDialog(
                                     categoryId = Categories.FOOD.id
                                 }
                             },
-                            label = { Text(t.label) }
+                            label = { Text(L10n.txTypeLabel(t, lang)) }
                         )
                     }
                 }
@@ -843,7 +884,7 @@ fun TransactionEditorDialog(
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("金额 (RM)") },
+                    label = { Text(tr("Amount (RM)", "金额 (RM)", "Jumlah (RM)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -852,13 +893,13 @@ fun TransactionEditorDialog(
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it },
-                    label = { Text("商户 / 消费项目") },
+                    label = { Text(tr("Merchant", "商户 / 项目", "Peniaga / Item")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (type == TransactionType.EXPENSE) {
-                    Text("选择分类", style = MaterialTheme.typography.labelMedium)
+                    Text(tr("Category", "分类", "Kategori"), style = MaterialTheme.typography.labelMedium)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -867,7 +908,7 @@ fun TransactionEditorDialog(
                             FilterChip(
                                 selected = categoryId == cat.id,
                                 onClick = { categoryId = cat.id },
-                                label = { Text("${cat.emoji} ${cat.name}", fontSize = 12.sp) }
+                                label = { Text("${cat.emoji} ${L10n.categoryName(cat.id, lang)}", fontSize = 12.sp) }
                             )
                         }
                     }
@@ -878,7 +919,7 @@ fun TransactionEditorDialog(
                     ) {
                         Checkbox(checked = rememberRule, onCheckedChange = { rememberRule = it })
                         Text(
-                            text = "记住该商户，并同步更新全部历史同商户账单",
+                            text = tr("Apply to past & future records", "同步更新历史并记住该商户", "Guna untuk rekod lalu & baru"),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -887,7 +928,7 @@ fun TransactionEditorDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("备注（可选）") },
+                    label = { Text(tr("Note (optional)", "备注（可选）", "Nota (pilihan)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -898,7 +939,7 @@ fun TransactionEditorDialog(
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            text = "原始通知：${initial.rawText}",
+                            text = "${tr("Raw", "原始", "Asal")}: ${initial.rawText}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(8.dp)
@@ -913,7 +954,7 @@ fun TransactionEditorDialog(
                     val amt = amountText.replace(",", "").toDoubleOrNull() ?: return@Button
                     val cents = (amt * 100.0).roundToLong()
                     if (cents <= 0L) return@Button
-                    val finalMerchant = merchant.trim().ifEmpty { "手动记账" }
+                    val finalMerchant = merchant.trim().ifEmpty { "Manual" }
                     val finalCat = when (type) {
                         TransactionType.INCOME -> Categories.INCOME.id
                         TransactionType.TRANSFER -> Categories.TRANSFER.id
@@ -926,18 +967,18 @@ fun TransactionEditorDialog(
                         type = type,
                         merchant = finalMerchant,
                         categoryId = finalCat,
-                        sourceApp = initial?.sourceApp ?: "手动记账",
+                        sourceApp = initial?.sourceApp ?: "Manual",
                         note = note.trim(),
                         rawText = initial?.rawText ?: ""
                     )
                     onSave(tx, rememberRule && type == TransactionType.EXPENSE)
                 }
             ) {
-                Text("保存")
+                Text(tr("Save", "保存", "Simpan"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
         }
     )
 }

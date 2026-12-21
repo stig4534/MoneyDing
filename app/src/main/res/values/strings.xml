@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MoneyDing</string>
-    <string name="notification_listener_label">MoneyDing · 自动记账</string>
-    <string name="widget_description">桌面查看今日可用额度、本周与本月支出，一键快捷记账</string>
+    <string name="notification_listener_label">MoneyDing · Auto Tracker</string>
+    <string name="widget_description">Track today\'s budget, weekly and monthly spending from your home screen.</string>
 </resources>

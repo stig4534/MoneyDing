@@ -51,6 +51,9 @@ Most automatic expense trackers lock multiple banks behind subscriptions or uplo
   - Native `.xlsx` and `.csv` importer (auto-detects multi-row spreadsheet headers).
   - Full `.json` local backup/restore and UTF-8 `.csv` export.
   - Built-in Light / Dark / System mode with 4 themes (Emerald, Warm Cream, OLED Minimal, Material You).
+- **Trilingual UI & Background Shortcuts**
+  - Supports **English (default)**, **简体中文**, and **Bahasa Melayu** with instant in-app switching.
+  - Built-in one-tap shortcuts to **Notification Access**, **Battery Unrestricted**, and OEM **Autostart** settings (Xiaomi/HyperOS, Huawei, OPPO, Vivo, Asus).
 
 ## Privacy & Zero Internet
 

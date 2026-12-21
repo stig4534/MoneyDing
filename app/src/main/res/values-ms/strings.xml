@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MoneyDing</string>
+    <string name="notification_listener_label">MoneyDing · Jejak Automatik</string>
+    <string name="widget_description">Lihat had harian, perbelanjaan mingguan dan bulanan dari skrin utama.</string>
+</resources>

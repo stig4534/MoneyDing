@@ -23,15 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,11 +47,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoledgermy.app.data.Categories
+import com.autoledgermy.app.data.L10n
+import com.autoledgermy.app.data.LocalAppLang
 import com.autoledgermy.app.data.MerchantRule
 import com.autoledgermy.app.data.PeriodSummary
 import com.autoledgermy.app.data.Transaction
 import com.autoledgermy.app.data.TransactionType
 import com.autoledgermy.app.data.formatRM
+import com.autoledgermy.app.data.tr
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -74,7 +76,13 @@ fun ReportsScreen(
 ) {
     var viewMode by remember { mutableIntStateOf(0) }
     var selectedTab by remember { mutableIntStateOf(1) }
-    val tabs = listOf("本周", "本月", "上月", "全部")
+    val lang = LocalAppLang.current
+    val tabs = listOf(
+        tr("Week", "本周", "Minggu"),
+        tr("Month", "本月", "Bulan"),
+        tr("Last Mo", "上月", "Bln Lepas"),
+        tr("All", "全部", "Semua")
+    )
     val semantic = LedgerTheme.colors
 
     var calendarMonth by remember { mutableStateOf(YearMonth.now()) }
@@ -94,9 +102,9 @@ fun ReportsScreen(
         else -> null
     }
     val compareLabel = when (selectedTab) {
-        0 -> "上周"
-        1 -> "上月"
-        2 -> "前月"
+        0 -> tr("last wk", "上周", "mgg lalu")
+        1 -> tr("last mo", "上月", "bln lepas")
+        2 -> tr("prior mo", "前月", "bln sblm")
         else -> ""
     }
 
@@ -123,17 +131,17 @@ fun ReportsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("统计", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(tr("Reports", "统计", "Laporan"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = viewMode == 0,
                         onClick = { viewMode = 0 },
-                        label = { Text("报表") }
+                        label = { Text(tr("Summary", "分类", "Ringkasan")) }
                     )
                     FilterChip(
                         selected = viewMode == 1,
                         onClick = { viewMode = 1 },
-                        label = { Text("月历") }
+                        label = { Text(tr("Calendar", "月历", "Kalendar")) }
                     )
                 }
             }
@@ -156,7 +164,7 @@ fun ReportsScreen(
                 SurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = "${tabs[selectedTab]}总支出",
+                            text = "${tabs[selectedTab]} · ${tr("Spent", "支出", "Belanja")}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -173,13 +181,13 @@ fun ReportsScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             val diff = current.expenseCents - compareBaseline.expenseCents
                             val diffText = when {
-                                compareBaseline.expenseCents == 0L -> "${compareLabel}暂无记录"
-                                diff > 0 -> "比${compareLabel}多花了 ${formatRM(diff)}"
-                                diff < 0 -> "比${compareLabel}少花了 ${formatRM(abs(diff))}"
-                                else -> "与${compareLabel}持平"
+                                compareBaseline.expenseCents == 0L -> tr("No $compareLabel data", "${compareLabel}暂无记录", "Tiada data $compareLabel")
+                                diff > 0 -> "+${formatRM(diff)} vs $compareLabel"
+                                diff < 0 -> "-${formatRM(abs(diff))} vs $compareLabel"
+                                else -> tr("Same as $compareLabel", "与${compareLabel}持平", "Sama dgn $compareLabel")
                             }
                             Text(
-                                text = "${compareLabel}支出 ${formatRM(compareBaseline.expenseCents)} · $diffText",
+                                text = diffText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (diff > 0) semantic.danger else semantic.positive
                             )
@@ -191,15 +199,15 @@ fun ReportsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text("笔数", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Count", "笔数", "Bil."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${current.count}", fontWeight = FontWeight.SemiBold)
                             }
                             Column {
-                                Text("收入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Income", "收入", "Masuk"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(formatRM(current.incomeCents), fontWeight = FontWeight.SemiBold, color = semantic.positive)
                             }
                             Column {
-                                Text("转账", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Transfer", "转账/充值", "Pindahan"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(formatRM(current.transferCents), fontWeight = FontWeight.SemiBold, color = semantic.info)
                             }
                         }
@@ -207,7 +215,7 @@ fun ReportsScreen(
                         current.topTransaction?.let { top ->
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "单笔最高：${top.category.emoji} ${top.merchant}（${formatRM(top.amountCents)}）",
+                                text = "${tr("Top", "最高", "Terbesar")}: ${top.category.emoji} ${top.merchant} (${formatRM(top.amountCents)})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -217,18 +225,14 @@ fun ReportsScreen(
             }
 
             item {
-                Text(
-                    text = "分类消费明细",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(tr("Categories", "分类明细", "Kategori"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
 
             if (current.breakdowns.isEmpty()) {
                 item {
                     SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "该时间段内暂无支出记录。",
+                            text = tr("No expenses", "暂无支出", "Tiada perbelanjaan"),
                             modifier = Modifier.padding(20.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -244,7 +248,7 @@ fun ReportsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${item.category.emoji} ${item.category.name}（${item.count} 笔）",
+                                    text = "${item.category.emoji} ${L10n.categoryName(item.category.id, lang)} (${item.count})",
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
@@ -285,16 +289,16 @@ fun ReportsScreen(
                                 calendarMonth = calendarMonth.minusMonths(1)
                                 selectedDay = calendarMonth.atDay(1)
                             }) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "上个月")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "${calendarMonth.year}年 ${calendarMonth.monthValue}月",
+                                    text = "${calendarMonth.year}-${"%02d".format(calendarMonth.monthValue)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "当月总支出 ${formatRM(monthExpenseTotal)}",
+                                    text = formatRM(monthExpenseTotal),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -303,14 +307,14 @@ fun ReportsScreen(
                                 calendarMonth = calendarMonth.plusMonths(1)
                                 selectedDay = calendarMonth.atDay(1)
                             }) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "下个月")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            listOf("一", "二", "三", "四", "五", "六", "日").forEach { w ->
+                            (1..7).forEach { dow ->
                                 Text(
-                                    text = w,
+                                    text = L10n.daySingle(dow, lang),
                                     modifier = Modifier.weight(1f),
                                     textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.labelSmall,
@@ -408,12 +412,12 @@ fun ReportsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${activeDate.monthValue}月${activeDate.dayOfMonth}日明细（${dayList.size} 笔）",
+                        text = "${activeDate.monthValue}/${activeDate.dayOfMonth} (${dayList.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "支出 ${formatRM(dayExpenseSum)}",
+                        text = formatRM(dayExpenseSum),
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -425,7 +429,7 @@ fun ReportsScreen(
                 item {
                     SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "当天没有消费记录。",
+                            text = tr("No records", "当天无记录", "Tiada rekod"),
                             modifier = Modifier.padding(16.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -455,6 +459,7 @@ fun RulesAndTesterScreen(
 ) {
     var keywordInput by remember { mutableStateOf("") }
     var selectedCatId by remember { mutableStateOf(Categories.FOOD.id) }
+    val lang = LocalAppLang.current
 
     var simTitle by remember { mutableStateOf("Payment Successful") }
     var simText by remember { mutableStateOf("You have successfully paid RM 12.90 to ZUS COFFEE. Tap to view details.") }
@@ -468,15 +473,15 @@ fun RulesAndTesterScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("规则与测试", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Rules & Tester", "分类规则与测试", "Peraturan & Uji"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("通知测试", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Simulate Notification", "模拟通知测试", "Uji Notifikasi"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("TNG 咖啡", {
+                        SecondaryBtn("TNG RM12.90", {
                             simResult = onSimulateNotification(
                                 "my.com.tngdigital.ewallet",
                                 "TNG",
@@ -484,17 +489,17 @@ fun RulesAndTesterScreen(
                                 "You have successfully paid RM 12.90 to ZUS COFFEE BUKIT BINTANG."
                             )
                         }, Modifier.weight(1f))
-                        SecondaryBtn("MAE 餐饮", {
+                        SecondaryBtn("MAE RM16.50", {
                             simResult = onSimulateNotification(
                                 "com.maybank2u.life",
                                 "Maybank",
                                 "DuitNow QR Payment",
-                                "Successful payment of RM 16.50 to RESTORAN NASI LEMAK ANTARABANGSA via DuitNow."
+                                "Successful payment of RM 16.50 to RESTORAN NASI LEMAK via DuitNow."
                             )
                         }, Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryBtn("TNG 日用", {
+                        SecondaryBtn("TNG RM34.80", {
                             simResult = onSimulateNotification(
                                 "my.com.tngdigital.ewallet",
                                 "TNG",
@@ -502,7 +507,7 @@ fun RulesAndTesterScreen(
                                 "You have successfully paid RM 34.80 to 99 SPEEDMART SDN BHD."
                             )
                         }, Modifier.weight(1f))
-                        SecondaryBtn("MAE 充 TNG", {
+                        SecondaryBtn(tr("Top-up RM100", "充 TNG 防重", "Isi semula"), {
                             simResult = onSimulateNotification(
                                 "com.maybank2u.life",
                                 "Maybank",
@@ -515,23 +520,18 @@ fun RulesAndTesterScreen(
                     OutlinedTextField(
                         value = simTitle,
                         onValueChange = { simTitle = it },
-                        label = { Text("标题") },
+                        label = { Text(tr("Title", "标题", "Tajuk")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = simText,
                         onValueChange = { simText = it },
-                        label = { Text("内容") },
+                        label = { Text(tr("Body", "内容", "Isi")) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    PrimaryBtn("执行测试", {
-                        simResult = onSimulateNotification(
-                            "my.com.tngdigital.ewallet",
-                            "TNG",
-                            simTitle,
-                            simText
-                        )
+                    PrimaryBtn(tr("Parse & Log", "执行解析", "Uji & Rekod"), {
+                        simResult = onSimulateNotification("my.com.tngdigital.ewallet", "TNG", simTitle, simText)
                     })
 
                     if (simResult.isNotEmpty()) {
@@ -556,11 +556,11 @@ fun RulesAndTesterScreen(
         item {
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("新增商户规则", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Add Merchant Rule", "新增商户规则", "Tambah Peraturan"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = keywordInput,
                         onValueChange = { keywordInput = it },
-                        label = { Text("商户关键词") },
+                        label = { Text(tr("Keyword", "关键词", "Kata kunci")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -572,11 +572,11 @@ fun RulesAndTesterScreen(
                             FilterChip(
                                 selected = selectedCatId == cat.id,
                                 onClick = { selectedCatId = cat.id },
-                                label = { Text("${cat.emoji} ${cat.name}", fontSize = 12.sp) }
+                                label = { Text("${cat.emoji} ${L10n.categoryName(cat.id, lang)}", fontSize = 12.sp) }
                             )
                         }
                     }
-                    PrimaryBtn("添加规则", {
+                    PrimaryBtn(tr("Add & Sync History", "添加并同步历史", "Tambah & Segerak"), {
                         if (keywordInput.trim().length >= 2) {
                             onAddRule(keywordInput.trim(), selectedCatId)
                             keywordInput = ""
@@ -587,12 +587,20 @@ fun RulesAndTesterScreen(
         }
 
         item {
-            Text("已保存规则（${rules.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                text = tr("Saved Rules (${rules.size})", "已记忆规则 (${rules.size})", "Peraturan (${rules.size})"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         if (rules.isEmpty()) {
             item {
-                Text("暂无自定义规则", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = tr("No custom rules yet", "暂无规则", "Tiada peraturan"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             items(rules, key = { it.id }) { rule ->
@@ -610,19 +618,17 @@ fun RulesAndTesterScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(rule.keyword, fontWeight = FontWeight.SemiBold)
-                                Text(cat.name, style = MaterialTheme.typography.labelSmall, color = cat.color)
+                                Text(L10n.categoryName(cat.id, lang), style = MaterialTheme.typography.labelSmall, color = cat.color)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.TextButton(
-                                onClick = { onAddRule(rule.keyword, rule.categoryId) }
-                            ) {
-                                Text("同步历史", fontSize = 12.sp)
+                            TextButton(onClick = { onAddRule(rule.keyword, rule.categoryId) }) {
+                                Text(tr("Sync", "同步", "Segerak"), fontSize = 12.sp)
                             }
                             IconButton(onClick = { onDeleteRule(rule.id) }) {
                                 Icon(
                                     Icons.Default.Delete,
-                                    contentDescription = "删除规则",
+                                    contentDescription = tr("Delete", "删除", "Padam"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
