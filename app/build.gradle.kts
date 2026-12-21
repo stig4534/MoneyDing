@@ -5,14 +5,14 @@ plugins {
 }
 
 android {
-    namespace = "com.autoledgermy.app"
+    namespace = "com.moneyding.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.autoledgermy.app"
+        applicationId = "com.moneyding.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
+        versionCode = 7
         versionName = "1.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
