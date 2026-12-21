@@ -350,7 +350,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = tr("MoneyDing v1.1.1 · Offline", "MoneyDing v1.1.1 · 纯本地离线", "MoneyDing v1.1.1 · Luar talian"),
+                text = tr("MoneyDing v1.1.2 · Offline", "MoneyDing v1.1.2 · 纯本地离线", "MoneyDing v1.1.2 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -380,7 +380,7 @@ fun SettingsScreen(
                                     text = "${fmt.format(Date(log.timestamp))} · ${log.status}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (log.status.startsWith("已入账") || log.status == "Online") semantic.positive else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (log.status.startsWith("已入账") || log.status.startsWith("Logged") || log.status == "Online") semantic.positive else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "${log.title} | ${log.text}",

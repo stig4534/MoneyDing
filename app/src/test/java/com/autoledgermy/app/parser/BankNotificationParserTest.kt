@@ -130,5 +130,18 @@ class BankNotificationParserTest {
         )
         assertTrue(goplus is ParseResult.Success)
         assertEquals(TransactionType.TRANSFER, (goplus as ParseResult.Success).tx.type)
+
+        val tinyIncoming = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Ka-ching! Incoming Money.",
+            text = "RM 0.01 received from ALEX LIM for Fund Transfer.",
+            userRules = emptyList()
+        )
+        assertTrue(tinyIncoming is ParseResult.Success)
+        val tinyTx = (tinyIncoming as ParseResult.Success).tx
+        assertEquals(1L, tinyTx.amountCents)
+        assertEquals(TransactionType.INCOME, tinyTx.type)
+        assertEquals("ALEX LIM", tinyTx.merchant)
     }
 }
