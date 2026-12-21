@@ -16,7 +16,8 @@
 <p align="center">
   <a href="README_ZH.md">简体中文</a> ·
   <a href="#features">Features</a> ·
-  <a href="#privacy--zero-internet">Privacy</a> ·
+  <a href="#install-android">Install</a> ·
+  <a href="PRIVACY.md">Privacy Policy</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -58,7 +59,21 @@ Most automatic expense trackers lock multiple banks behind subscriptions or uplo
 ## Privacy & Zero Internet
 
 MoneyDing does **not** declare `android.permission.INTERNET` in `AndroidManifest.xml`.
-Your banking notifications, spending history, rules, and backups never leave your phone.
+Your banking notifications, spending history, rules, and backups never leave your phone. See [PRIVACY.md](PRIVACY.md) for full details.
+
+## Install (Android)
+
+Download the latest APK (`MoneyDing-v*.apk`) from [Releases](https://github.com/stig4534/MoneyDing/releases).
+
+> **Note for Malaysia & Enhanced Fraud Protection regions:**  
+> Google Play Protect blocks sideloaded apps that request `Notification Listener` access when installed via a browser or file manager — even without `INTERNET` permission.  
+> 1. **Option A (Quickest):** Temporarily pause **Google Play Store → Profile → Play Protect → Settings → Scan apps with Play Protect**, install MoneyDing, then **turn it back on immediately**.  
+> 2. **Option B (No disabling Play Protect):** Install via computer using `adb install MoneyDing-v*.apk`.
+
+**First-run setup inside the app:**
+1. Follow the on-screen Setup Guide: choose language (**English / 中文 / Melayu**), grant **Notification Access** (on Android 13+: *App info → ⋮ → Allow restricted settings* first), and set **Battery → Unrestricted**.
+2. On Xiaomi/HyperOS, OPPO, Vivo, Huawei, tap **Autostart** in the guide and enable MoneyDing (and lock the app in Recents).
+3. *Upgrading from older `< v1.2.0` (`com.autoledgermy.app`)?* `v1.2.0+` uses package ID `com.moneyding.app` — export a `.json` backup from the old app, restore it in the new app, then uninstall the old one.
 
 ## Build from Source
 

@@ -564,7 +564,7 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db
     }
 
     // ---- CSV Export ----
-    fun exportCsvToFile(cacheDir: File): File {
+    fun exportCsvToFile(cacheDir: File, lang: AppLanguage = AppLanguage.EN): File {
         val exportDir = File(cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val outFile = File(exportDir, "MoneyDing_$stamp.csv")
@@ -573,15 +573,20 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db
         val txs = getTransactions(limit = 50000)
         val sb = StringBuilder()
         sb.append('\uFEFF')
-        sb.append("日期时间,类型,金额(MYR),分类,商户/对象,来源,备注\n")
+        val header = when (lang) {
+            AppLanguage.ZH -> "日期时间,类型,金额(MYR),分类,商户/对象,来源,备注\n"
+            AppLanguage.MS -> "Tarikh,Jenis,Jumlah(MYR),Kategori,Peniaga,Sumber,Nota\n"
+            AppLanguage.EN -> "DateTime,Type,Amount(MYR),Category,Merchant,Source,Note\n"
+        }
+        sb.append(header)
         for (tx in txs) {
             val cols = listOf(
                 dateFmt.format(Date(tx.timestamp)),
-                tx.type.label,
+                L10n.txTypeLabel(tx.type, lang),
                 String.format(Locale.US, "%.2f", tx.amount),
-                tx.category.name,
+                L10n.categoryName(tx.categoryId, lang),
                 tx.merchant,
-                tx.sourceApp,
+                L10n.sourceLabel(tx.sourceApp, lang),
                 tx.note
             )
             sb.append(cols.joinToString(",") { csvEscape(it) }).append('\n')

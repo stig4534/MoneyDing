@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         onExportCsv = {
-                            shareExportedFile(app.database.exportCsvToFile(cacheDir), "text/csv", "MoneyDing CSV")
+                            shareExportedFile(app.database.exportCsvToFile(cacheDir, appLanguage), "text/csv", "MoneyDing CSV")
                         },
                         onExportJsonBackup = {
                             shareExportedFile(

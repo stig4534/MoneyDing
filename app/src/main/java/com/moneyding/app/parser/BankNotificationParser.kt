@@ -169,25 +169,25 @@ object BankNotificationParser {
         userRules: List<MerchantRule>
     ): ParseResult {
         val combined = listOf(title.trim(), text.trim()).filter { it.isNotEmpty() }.joinToString(" - ")
-        if (combined.isBlank()) return ParseResult.Ignored("空通知")
+        if (combined.isBlank()) return ParseResult.Ignored("Empty notification")
 
         val lower = combined.lowercase(Locale.ROOT)
 
-        // 1. 拦截 OTP / 验证码 / 广告 / 账单提醒
+        // 1. Filter OTP / TAC / promo / bill-due alerts
         for (kw in ignoreKeywords) {
             if (lower.contains(kw)) {
-                return ParseResult.Ignored("拦截非消费通知($kw)")
+                return ParseResult.Ignored("Non-payment ($kw)")
             }
         }
 
-        // 2. 提取 RM 金额
+        // 2. Extract RM amount
         val amountMatch = amountRegex.find(combined)
-            ?: return ParseResult.Ignored("未检测到 RM 金额")
+            ?: return ParseResult.Ignored("No RM amount")
         val rawNum = amountMatch.groupValues[1].replace(",", "")
         val amountDouble = rawNum.toDoubleOrNull()
-            ?: return ParseResult.Ignored("金额格式无效")
+            ?: return ParseResult.Ignored("Invalid amount")
         val amountCents = (amountDouble * 100.0).roundToLong()
-        if (amountCents <= 0L) return ParseResult.Ignored("金额为 0")
+        if (amountCents <= 0L) return ParseResult.Ignored("Zero amount")
 
         // 3. 判断交易类型（转账充值 / 收入 / 支出）
         val isTransferText = transferKeywords.any { lower.contains(it) }
@@ -279,7 +279,7 @@ object BankNotificationParser {
             return cleanedTitle
         }
 
-        return "$sourceName 消费"
+        return "$sourceName Payment"
     }
 
     private fun cleanMerchantName(raw: String): String {

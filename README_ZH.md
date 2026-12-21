@@ -17,6 +17,8 @@
   <a href="README.md">English</a> ·
   <a href="#核心功能">核心功能</a> ·
   <a href="#隐私承诺">隐私承诺</a> ·
+  <a href="#手机首次安装配置">安装指南</a> ·
+  <a href="PRIVACY.md">隐私政策</a> ·
   <a href="#从源码编译">源码编译</a>
 </p>
 
@@ -49,13 +51,20 @@
 
 ## 隐私承诺
 
-本项目在 `AndroidManifest.xml` 中**不申请 `INTERNET` 权限**。所有银行通知解析、账单记录与规则学习均 100% 在手机本地离线完成。
+本项目在 `AndroidManifest.xml` 中**不申请 `INTERNET` 权限**。所有银行通知解析、账单记录与规则学习均 100% 在手机本地离线完成。详见 [PRIVACY.md](PRIVACY.md)。
 
 ## 手机首次安装配置
 
-1. 安装 APK 并允许发送通知权限。
-2. 在系统「通知使用权」中开启 **MoneyDing**（Android 13+ 若提示「受限设置」，先在 `应用信息 → 右上角更多 → 允许受限设置` 解锁后再勾选）。
-3. 将电池策略设为「无限制」，避免系统杀后台导致漏记。
+从 [Releases](https://github.com/stig4534/MoneyDing/releases) 下载最新 `MoneyDing-v*.apk`。
+
+> **马来西亚用户 Play 保护机制提示：**  
+> 因系统增强防诈骗保护会拦截侧载的「读取通知」应用（即使无 `INTERNET` 权限）：  
+> - **方式 1（手机最快）**：打开 **Google Play 商店 → 右上角头像 → Play 保护机制 → 设置 ⚙️ → 临时关闭扫描** → 装好 MoneyDing 后**立刻重新打开**。  
+> - **方式 2（不关扫描）**：电脑运行 `adb install MoneyDing-v*.apk`。
+
+1. 首次打开按应用内引导页操作：选语言（**English / 中文 / Melayu**）→ 开启「通知使用权」（Android 13+ 先在 `应用信息 → 右上角 ⋮ → 允许受限设置` 解锁）→ 将电池策略设为「无限制」。
+2. 小米/HyperOS、OPPO、Vivo、华为机型在引导页点 **Autostart / 自启动** 并打开 MoneyDing，同时建议在多任务界面长按锁定卡片。
+3. **老版本升级提醒**：`v1.2.0` 起包名已统一为 `com.moneyding.app`；旧版（`< v1.2.0`）请先在 `Settings → Backup` 导出 `.json`，装新版后 `Restore` 恢复，再卸载旧版。
 
 ## 从源码编译
 
