@@ -469,6 +469,29 @@ private fun MainAppScaffold(
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
+            val saveTxHandler: (Transaction, Boolean) -> Unit = { tx, learnRule ->
+                if (tx.id == 0L) db.insertTransaction(tx) else db.updateTransaction(tx)
+                if (learnRule && tx.merchant.isNotBlank() && tx.merchant != "Manual" && tx.merchant != "手动记账") {
+                    db.upsertMerchantRule(tx.merchant, tx.categoryId)
+                    val updated = db.applyCategoryToMatchingExpenses(tx.merchant, tx.categoryId)
+                    if (updated > 1) {
+                        Toast.makeText(
+                            app,
+                            trLang(appLanguage, "Synced $updated past records", "已同步更新 $updated 笔历史记录", "$updated rekod lalu dikemas kini"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                if (tx.type == TransactionType.EXPENSE) {
+                    BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
+                }
+                LedgerWidgetProvider.refreshAll(app)
+            }
+            val deleteTxHandler: (Long) -> Unit = { id ->
+                db.deleteTransaction(id)
+                LedgerWidgetProvider.refreshAll(app)
+            }
+
             if (showRulesPage) {
                 Column {
                     Row(
@@ -556,28 +579,8 @@ private fun MainAppScaffold(
                     onGoToBudgets = { tabIndex = 3 },
                     onMarkBillPaid = markBillPaid,
                     onOpenReviewQueue = { showReviewDialog = true },
-                    onSaveTransaction = { tx, learnRule ->
-                        if (tx.id == 0L) db.insertTransaction(tx) else db.updateTransaction(tx)
-                        if (learnRule && tx.merchant.isNotBlank() && tx.merchant != "Manual" && tx.merchant != "手动记账") {
-                            db.upsertMerchantRule(tx.merchant, tx.categoryId)
-                            val updated = db.applyCategoryToMatchingExpenses(tx.merchant, tx.categoryId)
-                            if (updated > 1) {
-                                Toast.makeText(
-                                    app,
-                                    trLang(appLanguage, "Synced $updated past records", "已同步更新 $updated 笔历史记录", "$updated rekod lalu dikemas kini"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        if (tx.type == TransactionType.EXPENSE) {
-                            BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
-                        }
-                        LedgerWidgetProvider.refreshAll(app)
-                    },
-                    onDeleteTransaction = { id ->
-                        db.deleteTransaction(id)
-                        LedgerWidgetProvider.refreshAll(app)
-                    }
+                    onSaveTransaction = saveTxHandler,
+                    onDeleteTransaction = deleteTxHandler
                 )
 
                 1 -> ReportsScreen(
@@ -587,7 +590,9 @@ private fun MainAppScaffold(
                     thisMonth = thisMonth,
                     lastMonth = lastMonth,
                     twoMonthsAgo = twoMonthsAgo,
-                    allTime = allTime
+                    allTime = allTime,
+                    onSaveTransaction = saveTxHandler,
+                    onDeleteTransaction = deleteTxHandler
                 )
 
                 2 -> WishlistScreen(

@@ -383,6 +383,20 @@ object BankNotificationParser {
         return Categories.OTHER.id
     }
 
+    private val invalidMerchantWords = setOf(
+        "your", "my", "our", "the", "a", "an", "this", "that",
+        "wallet", "ewallet", "e-wallet", "tng ewallet", "account", "card"
+    )
+
+    private fun isInvalidMerchantName(name: String): Boolean {
+        val lower = name.trim().lowercase(Locale.ROOT)
+        return lower.length < 2 ||
+            lower in invalidMerchantWords ||
+            lower.startsWith("your ") ||
+            lower.startsWith("my ") ||
+            lower.startsWith("our ")
+    }
+
     private fun extractMerchant(title: String, text: String, sourceName: String): String {
         val candidates = listOf(text, "$title $text")
         for (input in candidates) {
@@ -390,7 +404,7 @@ object BankNotificationParser {
                 val m = pattern.find(input)
                 if (m != null) {
                     val cleaned = cleanMerchantName(m.groupValues[1])
-                    if (cleaned.length >= 2) return cleaned
+                    if (!isInvalidMerchantName(cleaned)) return cleaned
                 }
             }
         }

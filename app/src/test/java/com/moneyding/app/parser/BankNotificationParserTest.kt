@@ -377,5 +377,20 @@ class BankNotificationParserTest {
         assertTrue(reload is ParseResult.Success)
         assertEquals(TransactionType.TRANSFER, (reload as ParseResult.Success).tx.type)
     }
+
+    @Test
+    fun rejectsPronounYourAsMerchantName() {
+        val res = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Payment Successful",
+            text = "RM 4.40 deducted from your eWallet.",
+            userRules = emptyList()
+        )
+        assertTrue(res is ParseResult.Success)
+        val tx = (res as ParseResult.Success).tx
+        assertEquals(440L, tx.amountCents)
+        assertEquals("TNG Payment", tx.merchant)
+    }
 }
 

@@ -1,5 +1,7 @@
 package com.moneyding.app.ui
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -887,6 +890,10 @@ fun TransactionEditorDialog(
     var categoryId by remember { mutableStateOf(initial?.categoryId ?: Categories.FOOD.id) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var rememberRule by remember { mutableStateOf(initial != null && initial.id != 0L) }
+    var selectedTimestamp by remember { mutableStateOf(initial?.timestamp ?: System.currentTimeMillis()) }
+    val context = LocalContext.current
+    val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
@@ -984,6 +991,49 @@ fun TransactionEditorDialog(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SecondaryBtn(
+                        text = "📅 ${dateFmt.format(Date(selectedTimestamp))}",
+                        onClick = {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = selectedTimestamp }
+                            DatePickerDialog(
+                                context,
+                                { _, y, m, d ->
+                                    cal.set(java.util.Calendar.YEAR, y)
+                                    cal.set(java.util.Calendar.MONTH, m)
+                                    cal.set(java.util.Calendar.DAY_OF_MONTH, d)
+                                    selectedTimestamp = cal.timeInMillis
+                                },
+                                cal.get(java.util.Calendar.YEAR),
+                                cal.get(java.util.Calendar.MONTH),
+                                cal.get(java.util.Calendar.DAY_OF_MONTH)
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1.25f)
+                    )
+                    SecondaryBtn(
+                        text = "🕒 ${timeFmt.format(Date(selectedTimestamp))}",
+                        onClick = {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = selectedTimestamp }
+                            TimePickerDialog(
+                                context,
+                                { _, h, min ->
+                                    cal.set(java.util.Calendar.HOUR_OF_DAY, h)
+                                    cal.set(java.util.Calendar.MINUTE, min)
+                                    selectedTimestamp = cal.timeInMillis
+                                },
+                                cal.get(java.util.Calendar.HOUR_OF_DAY),
+                                cal.get(java.util.Calendar.MINUTE),
+                                true
+                            ).show()
+                        },
+                        modifier = Modifier.weight(0.95f)
+                    )
+                }
+
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -1021,7 +1071,7 @@ fun TransactionEditorDialog(
                     }
                     val tx = Transaction(
                         id = initial?.id ?: 0L,
-                        timestamp = initial?.timestamp ?: System.currentTimeMillis(),
+                        timestamp = selectedTimestamp,
                         amountCents = cents,
                         type = type,
                         merchant = finalMerchant,

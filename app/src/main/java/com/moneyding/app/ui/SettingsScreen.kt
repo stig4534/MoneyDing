@@ -390,7 +390,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = tr("MoneyDing v1.2.2 · Offline", "MoneyDing v1.2.2 · 纯本地离线", "MoneyDing v1.2.2 · Luar talian"),
+                text = tr("MoneyDing v1.2.3 · Offline", "MoneyDing v1.2.3 · 纯本地离线", "MoneyDing v1.2.3 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

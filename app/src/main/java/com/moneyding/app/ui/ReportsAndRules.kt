@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +54,7 @@ import com.moneyding.app.data.L10n
 import com.moneyding.app.data.LocalAppLang
 import com.moneyding.app.data.MerchantRule
 import com.moneyding.app.data.PeriodSummary
+import com.moneyding.app.data.TimeRanges
 import com.moneyding.app.data.Transaction
 import com.moneyding.app.data.TransactionType
 import com.moneyding.app.data.formatRM
@@ -75,10 +77,14 @@ fun ReportsScreen(
     thisMonth: PeriodSummary,
     lastMonth: PeriodSummary,
     twoMonthsAgo: PeriodSummary,
-    allTime: PeriodSummary
+    allTime: PeriodSummary,
+    onSaveTransaction: (Transaction, Boolean) -> Unit = { _, _ -> },
+    onDeleteTransaction: (Long) -> Unit = {}
 ) {
     var viewMode by remember { mutableIntStateOf(0) }
     var selectedTab by remember { mutableIntStateOf(1) }
+    var drilldownCatId by remember { mutableStateOf<String?>(null) }
+    var editingTx by remember { mutableStateOf<Transaction?>(null) }
     val lang = LocalAppLang.current
     val tabs = listOf(
         tr("Week", "本周", "Minggu"),
@@ -112,6 +118,16 @@ fun ReportsScreen(
     }
 
     val zone = ZoneId.systemDefault()
+    val today = LocalDate.now()
+    val activeRange = remember(selectedTab, today) {
+        when (selectedTab) {
+            0 -> TimeRanges.thisWeekRange(today)
+            1 -> TimeRanges.thisMonthRange(today)
+            2 -> TimeRanges.lastMonthRange(today)
+            else -> 0L to Long.MAX_VALUE
+        }
+    }
+    val drillDateTimeFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
     val monthTxsByDate = remember(allTransactions, calendarMonth) {
         allTransactions
             .filter { tx ->
@@ -247,7 +263,12 @@ fun ReportsScreen(
                 }
             } else {
                 items(current.breakdowns, key = { it.category.id }) { item ->
-                    SurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                    SurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { drilldownCatId = item.category.id },
+                        cornerRadius = 14.dp
+                    ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -256,14 +277,28 @@ fun ReportsScreen(
                             ) {
                                 Text(
                                     text = "${item.category.emoji} ${L10n.categoryName(item.category.id, lang)} (${item.count})",
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = "${formatRM(item.totalCents)} · ${(item.ratio * 100).toInt()}%",
-                                    fontWeight = FontWeight.Bold,
-                                    color = item.category.color,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "${formatRM(item.totalCents)} · ${(item.ratio * 100).toInt()}%",
+                                        fontWeight = FontWeight.Bold,
+                                        color = item.category.color,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(18.dp)
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             LinearProgressIndicator(
@@ -448,11 +483,73 @@ fun ReportsScreen(
                     TransactionRow(
                         tx = tx,
                         timeText = timeFmt.format(Date(tx.timestamp)),
-                        onClick = {}
+                        onClick = { editingTx = tx }
                     )
                 }
             }
         }
+    }
+
+    drilldownCatId?.let { catId ->
+        val cat = Categories.byId(catId)
+        val (rangeStart, rangeEnd) = activeRange
+        val matching = remember(allTransactions, catId, rangeStart, rangeEnd) {
+            allTransactions.filter { tx ->
+                tx.type == TransactionType.EXPENSE &&
+                    tx.categoryId == catId &&
+                    tx.timestamp >= rangeStart &&
+                    tx.timestamp < rangeEnd
+            }
+        }
+        val catSum = matching.sumOf { it.amountCents }
+        AlertDialog(
+            onDismissRequest = { drilldownCatId = null },
+            title = {
+                Text(
+                    text = "${cat.emoji} ${L10n.categoryName(catId, lang)} · ${formatRM(catSum)}",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            text = {
+                if (matching.isEmpty()) {
+                    Text(tr("No records", "暂无记录", "Tiada rekod"))
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(matching, key = { it.id }) { tx ->
+                            TransactionRow(
+                                tx = tx,
+                                timeText = drillDateTimeFmt.format(Date(tx.timestamp)),
+                                onClick = { editingTx = tx }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { drilldownCatId = null }) {
+                    Text(tr("Close", "关闭", "Tutup"))
+                }
+            }
+        )
+    }
+
+    editingTx?.let { currentTx ->
+        TransactionEditorDialog(
+            initial = currentTx,
+            onDismiss = { editingTx = null },
+            onSave = { tx, learnRule ->
+                onSaveTransaction(tx, learnRule)
+                editingTx = null
+            },
+            onDelete = {
+                onDeleteTransaction(currentTx.id)
+                editingTx = null
+            }
+        )
     }
 }
 
