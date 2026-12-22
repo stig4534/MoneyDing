@@ -390,7 +390,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = tr("MoneyDing v1.2.3 · Offline", "MoneyDing v1.2.3 · 纯本地离线", "MoneyDing v1.2.3 · Luar talian"),
+                text = tr("MoneyDing v1.2.4 · Offline", "MoneyDing v1.2.4 · 纯本地离线", "MoneyDing v1.2.4 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -403,10 +403,16 @@ fun SettingsScreen(
 
     if (showLogsDialog) {
         val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.US) }
-        AlertDialog(
+        LedgerDialog(
             onDismissRequest = { showLogsDialog = false },
-            title = { Text(tr("Capture Logs", "捕获日志", "Log Tangkapan")) },
-            text = {
+            title = {
+                Text(
+                    tr("Capture Logs", "捕获日志", "Log Tangkapan"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            content = {
                 if (logs.isEmpty()) {
                     Text(tr("No logs yet", "暂无记录", "Tiada log"))
                 } else {
@@ -432,13 +438,13 @@ fun SettingsScreen(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showLogsDialog = false }) { Text(tr("Close", "关闭", "Tutup")) }
-            },
-            dismissButton = {
+            actions = {
                 if (logs.isNotEmpty()) {
-                    TextButton(onClick = onClearLogs) { Text(tr("Clear", "清空", "Padam"), color = semantic.danger) }
+                    TextButton(onClick = onClearLogs) {
+                        Text(tr("Clear", "清空", "Padam"), color = semantic.danger)
+                    }
                 }
+                PrimaryBtn(tr("Close", "关闭", "Tutup"), { showLogsDialog = false })
             }
         )
     }

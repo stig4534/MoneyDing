@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -502,16 +503,19 @@ fun ReportsScreen(
             }
         }
         val catSum = matching.sumOf { it.amountCents }
-        AlertDialog(
+        LedgerDialog(
             onDismissRequest = { drilldownCatId = null },
             title = {
                 Text(
                     text = "${cat.emoji} ${L10n.categoryName(catId, lang)} · ${formatRM(catSum)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             },
-            text = {
+            content = {
                 if (matching.isEmpty()) {
                     Text(tr("No records", "暂无记录", "Tiada rekod"))
                 } else {
@@ -529,10 +533,8 @@ fun ReportsScreen(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { drilldownCatId = null }) {
-                    Text(tr("Close", "关闭", "Tutup"))
-                }
+            actions = {
+                PrimaryBtn(tr("Close", "关闭", "Tutup"), { drilldownCatId = null })
             }
         )
     }
@@ -572,6 +574,7 @@ fun RulesAndTesterScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

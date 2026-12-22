@@ -431,24 +431,22 @@ private fun RecurringBillEditorDialog(
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
-    AlertDialog(
+    LedgerDialog(
         onDismissRequest = onDismiss,
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (initial == null) tr("New Bill", "新增账单", "Bil Baru") else tr("Edit Bill", "编辑账单", "Edit Bil"))
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = semantic.danger, modifier = Modifier.size(18.dp))
-                        Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
-                    }
+            Text(
+                if (initial == null) tr("New Bill", "新增账单", "Bil Baru") else tr("Edit Bill", "编辑账单", "Edit Bil"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (onDelete != null) {
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = semantic.danger, modifier = Modifier.size(18.dp))
+                    Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
                 }
             }
         },
-        text = {
+        content = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -542,11 +540,12 @@ private fun RecurringBillEditorDialog(
                 )
             }
         },
-        confirmButton = {
-            Button(onClick = {
-                val amt = amountText.replace(",", "").toDoubleOrNull() ?: return@Button
+        actions = {
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            PrimaryBtn(tr("Save", "保存", "Simpan"), {
+                val amt = amountText.replace(",", "").toDoubleOrNull() ?: return@PrimaryBtn
                 val cents = (amt * 100.0).roundToLong()
-                if (cents <= 0L || name.trim().isEmpty()) return@Button
+                if (cents <= 0L || name.trim().isEmpty()) return@PrimaryBtn
                 val bill = RecurringBill(
                     id = initial?.id ?: 0L,
                     name = name.trim(),
@@ -562,10 +561,7 @@ private fun RecurringBillEditorDialog(
                     note = note.trim()
                 )
                 onSave(bill)
-            }) { Text(tr("Save", "保存", "Simpan")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
+            })
         }
     )
 }
@@ -587,10 +583,16 @@ private fun BudgetEditorDialog(
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
-    AlertDialog(
+    LedgerDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Monthly Budget", "设置月预算", "Bajet Bulanan")) },
-        text = {
+        title = {
+            Text(
+                tr("Monthly Budget", "设置月预算", "Bajet Bulanan"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        content = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -622,21 +624,155 @@ private fun BudgetEditorDialog(
                 )
             }
         },
-        confirmButton = {
-            Button(onClick = {
-                val amt = limitText.replace(",", "").toDoubleOrNull() ?: return@Button
+        actions = {
+            if (existing != null) {
+                TextButton(onClick = { onDelete(selectedCatId) }) {
+                    Text(tr("Remove", "移除", "Buang"), color = semantic.danger)
+                }
+            }
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            PrimaryBtn(tr("Save", "保存", "Simpan"), {
+                val amt = limitText.replace(",", "").toDoubleOrNull() ?: return@PrimaryBtn
                 val cents = (amt * 100.0).roundToLong()
                 if (cents > 0L) onSave(selectedCatId, cents)
-            }) { Text(tr("Save", "保存", "Simpan")) }
+            })
+        }
+    )
+}
+
+@Composable
+fun MarkBillPaidDialog(
+    bill: RecurringBill,
+    periodKey: String,
+    recentExpenses: List<com.moneyding.app.data.Transaction>,
+    onDismiss: () -> Unit,
+    onMarkPaidOnly: () -> Unit,
+    onLinkTransaction: (com.moneyding.app.data.Transaction) -> Unit,
+    onCreateNewExpense: () -> Unit
+) {
+    val lang = LocalAppLang.current
+    val fmt = remember { java.text.SimpleDateFormat("MM-dd", Locale.US) }
+    val candidates = remember(recentExpenses, bill) {
+        recentExpenses.sortedWith(
+            compareByDescending<com.moneyding.app.data.Transaction> {
+                it.amountCents == bill.amountCents
+            }.thenByDescending {
+                it.merchant.contains(bill.name, ignoreCase = true) ||
+                    bill.name.contains(it.merchant, ignoreCase = true)
+            }.thenByDescending { it.timestamp }
+        ).take(20)
+    }
+    var selectedTxId by remember { mutableStateOf<Long?>(null) }
+
+    LedgerDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                tr("Mark Paid · ${bill.name}", "标记已付 · ${bill.name}", "Dibayar · ${bill.name}"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         },
-        dismissButton = {
-            Row {
-                if (existing != null) {
-                    TextButton(onClick = { onDelete(selectedCatId) }) {
-                        Text(tr("Remove", "移除", "Buang"), color = semantic.danger)
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "${formatRM(bill.amountCents)} · $periodKey",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = tr(
+                        "Choose how to record this payment:",
+                        "选择标记方式（不会自动重复记账）：",
+                        "Pilih cara merekod bayaran ini:"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (candidates.isNotEmpty()) {
+                    Text(
+                        text = tr("Link existing record (optional)", "可选：勾选关联已有账单", "Paut rekod sedia ada (pilihan)"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LazyColumn(
+                        modifier = Modifier.height(210.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(candidates, key = { it.id }) { tx ->
+                            val picked = selectedTxId == tx.id
+                            val matchHint = tx.amountCents == bill.amountCents
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (picked) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                },
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (picked) 1.5.dp else 1.dp,
+                                    if (picked) MaterialTheme.colorScheme.primary else LedgerTheme.colors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedTxId = if (picked) null else tx.id }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tx.merchant,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${fmt.format(java.util.Date(tx.timestamp))} · ${L10n.categoryName(tx.categoryId, lang)}" +
+                                                if (matchHint) tr(" · Same RM", " · 同金额", " · Sama RM") else "",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (matchHint) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = formatRM(tx.amountCents),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
+
+                SecondaryBtn(
+                    text = tr("Create new expense instead", "额外新建一笔支出账单", "Cipta rekod belanja baru"),
+                    onClick = onCreateNewExpense,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        actions = {
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            if (selectedTxId != null) {
+                val chosen = candidates.firstOrNull { it.id == selectedTxId }
+                PrimaryBtn(tr("Link & Paid", "关联并已付", "Paut & Bayar"), {
+                    if (chosen != null) onLinkTransaction(chosen) else onMarkPaidOnly()
+                })
+            } else {
+                PrimaryBtn(tr("Paid Only", "仅标已付", "Tanda Bayar"), onMarkPaidOnly)
             }
         }
     )

@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -75,6 +76,7 @@ import com.moneyding.app.service.NotificationHelper
 import com.moneyding.app.ui.AppThemePreset
 import com.moneyding.app.ui.MoneyDingTheme
 import com.moneyding.app.ui.BillsAndBudgetsScreen
+import com.moneyding.app.ui.MarkBillPaidDialog
 import com.moneyding.app.ui.OnboardingScreen
 import com.moneyding.app.ui.OverviewScreen
 import com.moneyding.app.ui.ReportsScreen
@@ -330,12 +332,32 @@ private fun MainAppScaffold(
     val transactions = remember(rev) { db.getTransactions(limit = 2000) }
 
     var autostartOpened by remember { mutableStateOf(settings.autostartOpened) }
+    var lastBackPressMs by remember { mutableStateOf(0L) }
+    var pendingBillToMark by remember { mutableStateOf<Pair<com.moneyding.app.data.RecurringBill, String>?>(null) }
 
     var showOnboarding by remember {
         mutableStateOf(!settings.onboardingDone && !listenerEnabled && transactions.isEmpty())
     }
 
     if (showOnboarding) {
+        BackHandler {
+            if (settings.onboardingDone) {
+                showOnboarding = false
+            } else {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2000L) {
+                    settings.onboardingDone = true
+                    showOnboarding = false
+                } else {
+                    lastBackPressMs = now
+                    Toast.makeText(
+                        app,
+                        trLang(appLanguage, "Press back again to continue", "再按一次跳过引导", "Tekan lagi untuk teruskan"),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
         OnboardingScreen(
             appLanguage = appLanguage,
             listenerEnabled = listenerEnabled,
@@ -407,25 +429,32 @@ private fun MainAppScaffold(
         )
     }
 
+    val activity = androidx.compose.ui.platform.LocalContext.current as? ComponentActivity
+    BackHandler {
+        when {
+            showReviewDialog -> showReviewDialog = false
+            loggingReviewItem != null -> loggingReviewItem = null
+            pendingBillToMark != null -> pendingBillToMark = null
+            showRulesPage -> showRulesPage = false
+            tabIndex != 0 -> tabIndex = 0
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2000L) {
+                    activity?.finish()
+                } else {
+                    lastBackPressMs = now
+                    Toast.makeText(
+                        app,
+                        trLang(appLanguage, "Press back again to exit", "再按一次退出", "Tekan sekali lagi untuk keluar"),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
     val markBillPaid: (com.moneyding.app.data.RecurringBill, String) -> Unit = { bill, periodKey ->
-        db.upsertRecurringBill(bill.copy(lastPaidPeriod = periodKey))
-        val tx = Transaction(
-            timestamp = System.currentTimeMillis(),
-            amountCents = bill.amountCents,
-            type = TransactionType.EXPENSE,
-            merchant = bill.name,
-            categoryId = bill.categoryId,
-            sourceApp = "Bill",
-            note = "${L10n.cycleLabel(bill.cycle, appLanguage)} ($periodKey)" + if (bill.note.isNotBlank()) " · ${bill.note}" else ""
-        )
-        db.insertTransaction(tx)
-        BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
-        LedgerWidgetProvider.refreshAll(app)
-        Toast.makeText(
-            app,
-            trLang(appLanguage, "Marked paid: ${bill.name}", "已付并入账：${bill.name}", "Dibayar: ${bill.name}"),
-            Toast.LENGTH_SHORT
-        ).show()
+        pendingBillToMark = bill to periodKey
     }
 
     Scaffold(
@@ -773,6 +802,64 @@ private fun MainAppScaffold(
             onDelete = {
                 db.deletePendingReview(item.id)
                 loggingReviewItem = null
+            }
+        )
+    }
+
+    pendingBillToMark?.let { (bill, periodKey) ->
+        val recentExpenses = remember(transactions) {
+            transactions.filter { it.type == TransactionType.EXPENSE }.take(60)
+        }
+        MarkBillPaidDialog(
+            bill = bill,
+            periodKey = periodKey,
+            recentExpenses = recentExpenses,
+            onDismiss = { pendingBillToMark = null },
+            onMarkPaidOnly = {
+                db.upsertRecurringBill(bill.copy(lastPaidPeriod = periodKey))
+                LedgerWidgetProvider.refreshAll(app)
+                pendingBillToMark = null
+                Toast.makeText(
+                    app,
+                    trLang(appLanguage, "Marked paid: ${bill.name}", "已标已付（未新建账单）：${bill.name}", "Ditanda bayar: ${bill.name}"),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onLinkTransaction = { tx ->
+                db.upsertRecurringBill(bill.copy(lastPaidPeriod = periodKey))
+                val mergedNote = listOf(tx.note.trim(), bill.name)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString(" · ")
+                db.updateTransaction(tx.copy(note = mergedNote))
+                LedgerWidgetProvider.refreshAll(app)
+                pendingBillToMark = null
+                Toast.makeText(
+                    app,
+                    trLang(appLanguage, "Linked & paid: ${bill.name}", "已关联并标已付：${bill.name}", "Dipaut & bayar: ${bill.name}"),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onCreateNewExpense = {
+                db.upsertRecurringBill(bill.copy(lastPaidPeriod = periodKey))
+                val tx = Transaction(
+                    timestamp = System.currentTimeMillis(),
+                    amountCents = bill.amountCents,
+                    type = TransactionType.EXPENSE,
+                    merchant = bill.name,
+                    categoryId = bill.categoryId,
+                    sourceApp = "Bill",
+                    note = "${L10n.cycleLabel(bill.cycle, appLanguage)} ($periodKey)" + if (bill.note.isNotBlank()) " · ${bill.note}" else ""
+                )
+                db.insertTransaction(tx)
+                BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
+                LedgerWidgetProvider.refreshAll(app)
+                pendingBillToMark = null
+                Toast.makeText(
+                    app,
+                    trLang(appLanguage, "Paid & logged: ${bill.name}", "已付并新建账单：${bill.name}", "Dibayar & direkod: ${bill.name}"),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         )
     }

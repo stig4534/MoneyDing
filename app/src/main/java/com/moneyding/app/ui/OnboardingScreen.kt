@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ fun OnboardingScreen(
     onFinish: () -> Unit
 ) {
     val semantic = LedgerTheme.colors
+    val context = LocalContext.current
     val showAutoStart = AutoStartHelper.isAggressiveOem()
 
     Column(
@@ -101,14 +103,16 @@ fun OnboardingScreen(
         SetupStepCard(
             stepTitle = tr("2. Notification Access", "2. 通知使用权", "2. Akses Notifikasi"),
             hint = tr(
-                "Reads TNG & Maybank payment alerts on-device.\nAndroid 13+: App info -> ⋮ -> Allow restricted settings.",
-                "仅本地识别 TNG 与 Maybank 付款通知。\nAndroid 13+：应用信息 → 右上角 → 允许受限设置。",
-                "Baca notis TNG & Maybank secara tempatan.\nAndroid 13+: Info aplikasi -> ⋮ -> Benarkan tetapan terhad."
+                "Reads TNG & Maybank payment alerts on-device.\nIf blocked (\"App was denied access\"): tap App Info -> ⋮ -> Allow restricted settings, then retry.",
+                "仅本地识别 TNG 与 Maybank 付款通知。\n若提示受限/拒绝访问：先点下方「应用信息」→ 右上角 ⋮ → 允许受限设置，再开启通知权限。",
+                "Baca notis TNG & Maybank secara tempatan.\nJika disekat: tekan Info App -> ⋮ -> Benarkan tetapan terhad, kemudian cuba semula."
             ),
             done = listenerEnabled,
             actionLabel = if (listenerEnabled) tr("Done", "已开启", "Selesai") else tr("Open", "去开启", "Buka"),
             onClick = onOpenListenerSettings,
-            positiveColor = semantic.positive
+            positiveColor = semantic.positive,
+            extraActionLabel = if (listenerEnabled) null else tr("App Info (⋮)", "应用信息 (⋮)", "Info App (⋮)"),
+            onExtraClick = { AutoStartHelper.openAppDetailsSettings(context) }
         )
 
         SetupStepCard(
@@ -165,7 +169,9 @@ private fun SetupStepCard(
     done: Boolean,
     actionLabel: String,
     onClick: () -> Unit,
-    positiveColor: androidx.compose.ui.graphics.Color
+    positiveColor: androidx.compose.ui.graphics.Color,
+    extraActionLabel: String? = null,
+    onExtraClick: (() -> Unit)? = null
 ) {
     SurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -196,6 +202,9 @@ private fun SetupStepCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (extraActionLabel != null && onExtraClick != null) {
+                SecondaryBtn(extraActionLabel, onExtraClick, Modifier.fillMaxWidth())
+            }
         }
     }
 }

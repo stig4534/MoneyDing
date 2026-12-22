@@ -480,24 +480,22 @@ private fun WishlistEditorDialog(
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
-    AlertDialog(
+    LedgerDialog(
         onDismissRequest = onDismiss,
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (initial == null) tr("Add Item", "添加商品", "Tambah Item") else tr("Edit Item", "编辑商品", "Edit Item"))
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = semantic.danger, modifier = Modifier.size(18.dp))
-                        Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
-                    }
+            Text(
+                if (initial == null) tr("Add Item", "添加商品", "Tambah Item") else tr("Edit Item", "编辑商品", "Edit Item"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (onDelete != null) {
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = semantic.danger, modifier = Modifier.size(18.dp))
+                    Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
                 }
             }
         },
-        text = {
+        content = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -568,11 +566,12 @@ private fun WishlistEditorDialog(
                 )
             }
         },
-        confirmButton = {
-            Button(onClick = {
-                val ref = refPriceText.replace(",", "").toDoubleOrNull() ?: return@Button
+        actions = {
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            PrimaryBtn(tr("Save", "保存", "Simpan"), {
+                val ref = refPriceText.replace(",", "").toDoubleOrNull() ?: return@PrimaryBtn
                 val refCents = (ref * 100.0).roundToLong()
-                if (name.trim().isEmpty() || refCents <= 0L) return@Button
+                if (name.trim().isEmpty() || refCents <= 0L) return@PrimaryBtn
                 val actualCents = actualPriceText.replace(",", "").toDoubleOrNull()
                     ?.let { (it * 100.0).roundToLong().coerceAtLeast(0L) } ?: 0L
                 val item = WishlistItem(
@@ -589,10 +588,7 @@ private fun WishlistEditorDialog(
                     createdAt = initial?.createdAt ?: System.currentTimeMillis()
                 )
                 onSave(item)
-            }) { Text(tr("Save", "保存", "Simpan")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
+            })
         }
     )
 }
@@ -615,11 +611,25 @@ private fun ConfirmPurchaseDialog(
     }
     var recordExpense by remember { mutableStateOf(true) }
 
-    AlertDialog(
+    LedgerDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Purchase: ${item.name}", "购买：${item.name}", "Beli: ${item.name}")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        title = {
+            Text(
+                tr("Purchase: ${item.name}", "购买：${item.name}", "Beli: ${item.name}"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        },
+        content = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = tr(
                         "Ref ${formatRM(item.refPriceCents)} · Pool ${formatRM(availableSavingsCents)}",
@@ -668,11 +678,12 @@ private fun ConfirmPurchaseDialog(
                 }
             }
         },
-        confirmButton = {
-            Button(onClick = {
-                val actualAmt = actualPriceText.replace(",", "").toDoubleOrNull() ?: return@Button
+        actions = {
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            PrimaryBtn(tr("Confirm", "确认", "Sahkan"), {
+                val actualAmt = actualPriceText.replace(",", "").toDoubleOrNull() ?: return@PrimaryBtn
                 val actualCents = (actualAmt * 100.0).roundToLong()
-                if (actualCents <= 0L) return@Button
+                if (actualCents <= 0L) return@PrimaryBtn
                 val usedCents = if (useSavings && availableSavingsCents > 0L) {
                     val rawUse = useSavingsText.replace(",", "").toDoubleOrNull() ?: 0.0
                     (rawUse * 100.0).roundToLong().coerceIn(0L, min(availableSavingsCents, actualCents))
@@ -680,10 +691,7 @@ private fun ConfirmPurchaseDialog(
                     0L
                 }
                 onConfirm(actualCents, usedCents, recordExpense)
-            }) { Text(tr("Confirm", "确认", "Sahkan")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
+            })
         }
     )
 }

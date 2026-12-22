@@ -897,30 +897,28 @@ fun TransactionEditorDialog(
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
-    AlertDialog(
+    LedgerDialog(
         onDismissRequest = onDismiss,
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (initial == null || initial.id == 0L) tr("New Entry", "手动记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"))
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = tr("Delete", "删除", "Padam"),
-                            tint = semantic.danger,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
-                    }
+            Text(
+                if (initial == null || initial.id == 0L) tr("New Entry", "手动记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (onDelete != null) {
+                TextButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = tr("Delete", "删除", "Padam"),
+                        tint = semantic.danger,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
                 }
             }
         },
-        text = {
+        content = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1057,37 +1055,31 @@ fun TransactionEditorDialog(
                 }
             }
         },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amt = amountText.replace(",", "").toDoubleOrNull() ?: return@Button
-                    val cents = (amt * 100.0).roundToLong()
-                    if (cents <= 0L) return@Button
-                    val finalMerchant = merchant.trim().ifEmpty { "Manual" }
-                    val finalCat = when (type) {
-                        TransactionType.INCOME -> Categories.INCOME.id
-                        TransactionType.TRANSFER -> Categories.TRANSFER.id
-                        TransactionType.EXPENSE -> categoryId
-                    }
-                    val tx = Transaction(
-                        id = initial?.id ?: 0L,
-                        timestamp = selectedTimestamp,
-                        amountCents = cents,
-                        type = type,
-                        merchant = finalMerchant,
-                        categoryId = finalCat,
-                        sourceApp = initial?.sourceApp ?: "Manual",
-                        note = note.trim(),
-                        rawText = initial?.rawText ?: ""
-                    )
-                    onSave(tx, rememberRule && type == TransactionType.EXPENSE)
+        actions = {
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            PrimaryBtn(tr("Save", "保存", "Simpan"), {
+                val amt = amountText.replace(",", "").toDoubleOrNull() ?: return@PrimaryBtn
+                val cents = (amt * 100.0).roundToLong()
+                if (cents <= 0L) return@PrimaryBtn
+                val finalMerchant = merchant.trim().ifEmpty { "Manual" }
+                val finalCat = when (type) {
+                    TransactionType.INCOME -> Categories.INCOME.id
+                    TransactionType.TRANSFER -> Categories.TRANSFER.id
+                    TransactionType.EXPENSE -> categoryId
                 }
-            ) {
-                Text(tr("Save", "保存", "Simpan"))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
+                val tx = Transaction(
+                    id = initial?.id ?: 0L,
+                    timestamp = selectedTimestamp,
+                    amountCents = cents,
+                    type = type,
+                    merchant = finalMerchant,
+                    categoryId = finalCat,
+                    sourceApp = initial?.sourceApp ?: "Manual",
+                    note = note.trim(),
+                    rawText = initial?.rawText ?: ""
+                )
+                onSave(tx, rememberRule && type == TransactionType.EXPENSE)
+            })
         }
     )
 }
@@ -1104,7 +1096,7 @@ fun ReviewQueueDialog(
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
-    AlertDialog(
+    LedgerDialog(
         onDismissRequest = onDismissDialog,
         title = {
             Text(
@@ -1112,10 +1104,12 @@ fun ReviewQueueDialog(
                     "To Review (${items.size})",
                     "待确认通知 (${items.size})",
                     "Perlu Semakan (${items.size})"
-                )
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
             )
         },
-        text = {
+        content = {
             if (items.isEmpty()) {
                 Text(
                     tr(
@@ -1182,7 +1176,8 @@ fun ReviewQueueDialog(
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     TextButton(onClick = { onDismissItem(item.id) }) {
                                         Text(
@@ -1190,10 +1185,7 @@ fun ReviewQueueDialog(
                                             color = semantic.danger
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Button(onClick = { onSelectToLog(item) }) {
-                                        Text(tr("Log", "记账", "Rekod"))
-                                    }
+                                    PrimaryBtn(tr("Log", "记账", "Rekod"), { onSelectToLog(item) })
                                 }
                             }
                         }
@@ -1201,15 +1193,13 @@ fun ReviewQueueDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismissDialog) { Text(tr("Close", "关闭", "Tutup")) }
-        },
-        dismissButton = {
+        actions = {
             if (items.isNotEmpty()) {
                 TextButton(onClick = onClearAll) {
                     Text(tr("Clear All", "全部忽略", "Padam Semua"), color = semantic.danger)
                 }
             }
+            PrimaryBtn(tr("Close", "关闭", "Tutup"), onDismissDialog)
         }
     )
 }
