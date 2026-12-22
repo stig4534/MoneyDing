@@ -6,12 +6,14 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.moneyding.app.MoneyDingApp
+import com.moneyding.app.data.Categories
 import com.moneyding.app.data.MonitoredSources
 import com.moneyding.app.data.Transaction
 import com.moneyding.app.data.TransactionType
 import com.moneyding.app.data.formatRM
 import com.moneyding.app.parser.BankNotificationParser
 import com.moneyding.app.parser.ParseResult
+import com.moneyding.app.parser.TransferPairingHelper
 import com.moneyding.app.widget.LedgerWidgetProvider
 
 class BankNotificationListenerService : NotificationListenerService() {
@@ -121,16 +123,36 @@ class BankNotificationListenerService : NotificationListenerService() {
 
         val sourceName = MonitoredSources.sourceNameForPackage(pkg)
         val userRules = app.database.getMerchantRules()
+        val ownerName = app.settings.ownerFullName
+        val eventTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val now = System.currentTimeMillis()
 
-        when (val res = BankNotificationParser.parse(pkg, sourceName, title, body, userRules)) {
+        when (val res = BankNotificationParser.parse(pkg, sourceName, title, body, userRules, ownerName)) {
             is ParseResult.Ignored -> {
                 Log.d(TAG, "Ignored ($sourceName): ${res.reason} | $title")
                 app.database.logNotification(pkg, title, body, "Ignored: ${res.reason}")
             }
+            is ParseResult.NeedsReview -> {
+                val item = res.item.copy(timestamp = eventTime)
+                if (app.database.hasRecentPendingReview(pkg, item.title, item.body, eventTime)) {
+                    Log.d(TAG, "Duplicate review ($sourceName): ${item.reason} | $title")
+                    return
+                }
+                app.database.insertPendingReview(item)
+                Log.d(TAG, "Review queued ($sourceName): ${item.reason} | $title")
+                app.database.logNotification(pkg, title, body, "To review: ${item.reason}")
+                val isFresh = kotlin.math.abs(now - eventTime) < 300_000L
+                if (app.settings.notifyOnAutoCapture && (!isBackfill || isFresh)) {
+                    NotificationHelper.showReviewNeededNotification(
+                        applicationContext,
+                        sourceName,
+                        item.reason,
+                        item.suggestedMerchant.ifBlank { title.ifBlank { body.take(40) } }
+                    )
+                }
+            }
             is ParseResult.Success -> {
                 val parsed = res.tx
-                val eventTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
-                val now = System.currentTimeMillis()
 
                 if (app.database.existsExactTransaction(eventTime, parsed.amountCents, parsed.merchant) ||
                     app.database.isRecentDuplicate(parsed.dedupKey, eventTime)
@@ -151,24 +173,61 @@ class BankNotificationListenerService : NotificationListenerService() {
                     return
                 }
 
+                val rawText = "$title | $body"
+                // 15-minute cross-app same-amount opposite-direction pairing -> internal transfer
+                val pairCandidates = app.database.getTransactionsInWindow(
+                    timestamp = eventTime,
+                    windowMs = TransferPairingHelper.PAIR_WINDOW_MS,
+                    amountCents = parsed.amountCents
+                )
+                val matchedPair = TransferPairingHelper.findMatch(
+                    newTimestamp = eventTime,
+                    newAmountCents = parsed.amountCents,
+                    newType = parsed.type,
+                    newSourceApp = sourceName,
+                    newRawText = rawText,
+                    newNote = parsed.note,
+                    candidates = pairCandidates
+                )
+
+                val finalType = if (matchedPair != null) TransactionType.TRANSFER else parsed.type
+                val finalCategoryId = if (matchedPair != null) Categories.TRANSFER.id else parsed.categoryId
+                val finalNote = if (matchedPair != null) {
+                    TransferPairingHelper.appendPairNote(parsed.note, matchedPair.sourceApp)
+                } else {
+                    parsed.note
+                }
+
+                if (matchedPair != null && (matchedPair.type != TransactionType.TRANSFER || matchedPair.categoryId != Categories.TRANSFER.id)) {
+                    app.database.updateTransaction(
+                        matchedPair.copy(
+                            type = TransactionType.TRANSFER,
+                            categoryId = Categories.TRANSFER.id,
+                            note = TransferPairingHelper.appendPairNote(matchedPair.note, sourceName)
+                        )
+                    )
+                    Log.d(TAG, "Paired transfer: #${matchedPair.id} (${matchedPair.sourceApp}) <-> $sourceName ${formatRM(parsed.amountCents)}")
+                }
+
                 val tx = Transaction(
                     timestamp = eventTime,
                     amountCents = parsed.amountCents,
-                    type = parsed.type,
+                    type = finalType,
                     merchant = parsed.merchant,
-                    categoryId = parsed.categoryId,
+                    categoryId = finalCategoryId,
                     sourceApp = sourceName,
-                    note = parsed.note,
-                    rawText = "$title | $body"
+                    note = finalNote,
+                    rawText = rawText
                 )
                 val insertedId = app.database.insertTransaction(tx, parsed.dedupKey)
                 val tagLabel = if (isBackfill) "Logged (sync)" else "Logged"
-                Log.d(TAG, "$tagLabel ($sourceName): ${tx.type} ${formatRM(tx.amountCents)} ${tx.merchant}")
+                val pairSuffix = if (matchedPair != null) " [paired]" else ""
+                Log.d(TAG, "$tagLabel ($sourceName): ${tx.type} ${formatRM(tx.amountCents)} ${tx.merchant}$pairSuffix")
                 app.database.logNotification(
                     pkg,
                     title,
                     body,
-                    "$tagLabel: ${tx.type.name} ${formatRM(tx.amountCents)}"
+                    "$tagLabel: ${tx.type.name} ${formatRM(tx.amountCents)}$pairSuffix"
                 )
 
                 val isFresh = kotlin.math.abs(now - eventTime) < 300_000L

@@ -157,4 +157,225 @@ class BankNotificationParserTest {
         assertTrue(cashback is ParseResult.Success)
         assertEquals(TransactionType.INCOME, (cashback as ParseResult.Success).tx.type)
     }
+
+    @Test
+    fun ignoresTngWebullWelcomeRewardAndOtherPromotions() {
+        val webull = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "RM30 Welcome Reward",
+            text = "Go Global\nExplore fractional shares in Meta, Tesla and Microsoft. Open a Webull account and deposit RM200* to get RM30 worth of Apple shares.",
+            userRules = emptyList()
+        )
+        assertTrue(webull is ParseResult.Ignored)
+
+        val payWithPromo = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Pay with TNG eWallet",
+            text = "Get RM5 cashback when you pay via DuitNow QR today. T&C apply.",
+            userRules = emptyList()
+        )
+        assertTrue(payWithPromo is ParseResult.Ignored)
+
+        val spendToEarn = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Enjoy RM10 Cashback",
+            text = "Spend RM50 and get RM10 cashback credited to your account.",
+            userRules = emptyList()
+        )
+        assertTrue(spendToEarn is ParseResult.Ignored)
+
+        val grabPaySubstring = BankNotificationParser.parse(
+            packageName = "com.grabtaxi.passenger",
+            sourceName = "Grab",
+            title = "GrabPay Deal",
+            text = "GrabPay special: RM10 off your next KFC order.",
+            userRules = emptyList()
+        )
+        assertTrue(grabPaySubstring is ParseResult.Ignored)
+
+        val malayPromo = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Tawaran Hebat",
+            text = "Dapatkan pulangan tunai sehingga RM20 hari ini!",
+            userRules = emptyList()
+        )
+        assertTrue(malayPromo is ParseResult.Ignored)
+
+        val noTxVerb = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Monthly Highlight",
+            text = "Your balance goal is RM500 this month.",
+            userRules = emptyList()
+        )
+        assertTrue(noTxVerb is ParseResult.Ignored)
+
+        val bankMentioningTngNoVerb = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Reminder",
+            text = "Link your TNG eWallet and check RM100 limit settings.",
+            userRules = emptyList()
+        )
+        assertTrue(bankMentioningTngNoVerb is ParseResult.NeedsReview)
+    }
+
+    @Test
+    fun keepsRealTransactionsWithCommonMerchantWords() {
+        val kedaiHadiah = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Payment Successful",
+            text = "You have successfully paid RM 18.00 to KEDAI HADIAH SRI PETALING.",
+            userRules = emptyList()
+        )
+        assertTrue(kedaiHadiah is ParseResult.Success)
+        val tx = (kedaiHadiah as ParseResult.Success).tx
+        assertEquals(1800L, tx.amountCents)
+        assertEquals(TransactionType.EXPENSE, tx.type)
+    }
+
+    @Test
+    fun ignoresPureBalanceAlertsButKeepsReceiptsWithBalanceSuffix() {
+        val enBalance = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Balance Update",
+            text = "Your current eWallet balance is RM 120.50.",
+            userRules = emptyList()
+        )
+        assertTrue(enBalance is ParseResult.Ignored)
+
+        val msBalance = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Baki Akaun",
+            text = "Baki semasa akaun anda ialah RM 450.00.",
+            userRules = emptyList()
+        )
+        assertTrue(msBalance is ParseResult.Ignored)
+
+        val receiptWithBalance = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Payment Successful",
+            text = "You paid RM 12.90 to ZUS COFFEE. Available balance: RM 88.10.",
+            userRules = emptyList()
+        )
+        assertTrue(receiptWithBalance is ParseResult.Success)
+        val tx = (receiptWithBalance as ParseResult.Success).tx
+        assertEquals(1290L, tx.amountCents)
+        assertEquals(TransactionType.EXPENSE, tx.type)
+    }
+
+    @Test
+    fun detectsSelfNameTransfersWithAliases() {
+        val outgoingSelf = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Transfer Successful",
+            text = "You've transferred RM200.00 to TAN AH KOW via DuitNow.",
+            userRules = emptyList(),
+            ownerName = "TAN AH KOW, AH KOW"
+        )
+        assertTrue(outgoingSelf is ParseResult.Success)
+        val outTx = (outgoingSelf as ParseResult.Success).tx
+        assertEquals(TransactionType.TRANSFER, outTx.type)
+        assertEquals(Categories.TRANSFER.id, outTx.categoryId)
+        assertEquals("Self transfer", outTx.note)
+
+        val incomingSelf = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Money Received",
+            text = "RM 200.00 received from AH KOW.",
+            userRules = emptyList(),
+            ownerName = "TAN AH KOW, AH KOW"
+        )
+        assertTrue(incomingSelf is ParseResult.Success)
+        assertEquals(TransactionType.TRANSFER, (incomingSelf as ParseResult.Success).tx.type)
+
+        val toFriend = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Transfer Successful",
+            text = "You've transferred RM20.00 to LIM AH SENG via DuitNow.",
+            userRules = emptyList(),
+            ownerName = "TAN AH KOW, AH KOW"
+        )
+        assertTrue(toFriend is ParseResult.Success)
+        assertEquals(TransactionType.EXPENSE, (toFriend as ParseResult.Success).tx.type)
+    }
+
+    @Test
+    fun routesForeignCurrencyAndUnclearRmAlertsToReview() {
+        val usd = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Card Purchase",
+            text = "You spent USD 12.50 at OPENAI on 22 Dec.",
+            userRules = emptyList()
+        )
+        assertTrue(usd is ParseResult.NeedsReview)
+        val usdItem = (usd as ParseResult.NeedsReview).item
+        assertEquals("USD", usdItem.currency)
+        assertEquals("USD 12.50", usdItem.rawAmount)
+        assertEquals(0L, usdItem.amountCents)
+        assertEquals(TransactionType.EXPENSE, usdItem.suggestedType)
+
+        val unclear = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Transaction Notice",
+            text = "Ref #12345 · RM 35.00 processed at MY MERCHANT.",
+            userRules = emptyList()
+        )
+        assertTrue(unclear is ParseResult.NeedsReview)
+        val item = (unclear as ParseResult.NeedsReview).item
+        assertEquals("MYR", item.currency)
+        assertEquals(3500L, item.amountCents)
+    }
+
+    @Test
+    fun parsesMyPurrseTngAndMaeExamples() {
+        val tng = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Payment",
+            text = "Payment of RM12.50 to KEDAI KOPI successful",
+            userRules = emptyList()
+        )
+        assertTrue(tng is ParseResult.Success)
+        val tngTx = (tng as ParseResult.Success).tx
+        assertEquals(1250L, tngTx.amountCents)
+        assertEquals(TransactionType.EXPENSE, tngTx.type)
+        assertEquals("KEDAI KOPI", tngTx.merchant)
+
+        val maeDuitNow = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "DuitNow",
+            text = "You've transferred RM20.00 to TAN AH KOW via DuitNow",
+            userRules = emptyList()
+        )
+        assertTrue(maeDuitNow is ParseResult.Success)
+        val maeTx = (maeDuitNow as ParseResult.Success).tx
+        assertEquals(2000L, maeTx.amountCents)
+        assertEquals(TransactionType.EXPENSE, maeTx.type)
+
+        val reload = BankNotificationParser.parse(
+            packageName = "com.maybank2u.life",
+            sourceName = "Maybank",
+            title = "Reload",
+            text = "Reload RM50.00 to Touch 'n Go eWallet",
+            userRules = emptyList()
+        )
+        assertTrue(reload is ParseResult.Success)
+        assertEquals(TransactionType.TRANSFER, (reload as ParseResult.Success).tx.type)
+    }
 }
+

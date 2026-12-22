@@ -12,7 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db", null, 3) {
+class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db", null, 4) {
 
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
@@ -66,6 +66,7 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db
 
         createV2Tables(db)
         createV3Tables(db)
+        createV4Tables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -75,6 +76,32 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db
         if (oldVersion < 3) {
             createV3Tables(db)
         }
+        if (oldVersion < 4) {
+            createV4Tables(db)
+        }
+    }
+
+    private fun createV4Tables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS pending_reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER NOT NULL,
+                package_name TEXT NOT NULL,
+                source_app TEXT NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'MYR',
+                amount_cents INTEGER NOT NULL DEFAULT 0,
+                raw_amount TEXT NOT NULL DEFAULT '',
+                suggested_merchant TEXT NOT NULL DEFAULT '',
+                suggested_type TEXT NOT NULL DEFAULT 'EXPENSE',
+                suggested_category_id TEXT NOT NULL DEFAULT 'other',
+                reason TEXT NOT NULL DEFAULT ''
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_reviews_ts ON pending_reviews(timestamp DESC)")
     }
 
     private fun createV3Tables(db: SQLiteDatabase) {
@@ -161,6 +188,33 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db
         ).use { c ->
             return c.moveToFirst() && c.getInt(0) > 0
         }
+    }
+
+    /** Returns same-amount transactions within ±windowMs for cross-app transfer pairing. */
+    fun getTransactionsInWindow(timestamp: Long, windowMs: Long, amountCents: Long): List<Transaction> {
+        val start = timestamp - windowMs
+        val end = timestamp + windowMs
+        val list = mutableListOf<Transaction>()
+        readableDatabase.rawQuery(
+            "SELECT id, timestamp, amount_cents, type, merchant, category_id, source_app, note, raw_text FROM transactions WHERE timestamp >= ? AND timestamp <= ? AND amount_cents = ? ORDER BY timestamp DESC",
+            arrayOf(start.toString(), end.toString(), amountCents.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val type = runCatching { TransactionType.valueOf(c.getString(3)) }.getOrDefault(TransactionType.EXPENSE)
+                list += Transaction(
+                    id = c.getLong(0),
+                    timestamp = c.getLong(1),
+                    amountCents = c.getLong(2),
+                    type = type,
+                    merchant = c.getString(4),
+                    categoryId = c.getString(5),
+                    sourceApp = c.getString(6),
+                    note = c.getString(7),
+                    rawText = c.getString(8)
+                )
+            }
+        }
+        return list
     }
 
     fun insertTransaction(tx: Transaction, dedupKey: String = ""): Long {
@@ -560,6 +614,85 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(context, "moneyding.db
 
     fun clearNotificationLogs() {
         writableDatabase.delete("notification_logs", null, null)
+        bumpRevision()
+    }
+
+    // ---- Pending review queue ----
+    fun hasRecentPendingReview(
+        packageName: String,
+        title: String,
+        body: String,
+        timestamp: Long,
+        windowMs: Long = 180_000L
+    ): Boolean {
+        val start = timestamp - windowMs
+        val end = timestamp + windowMs
+        readableDatabase.rawQuery(
+            "SELECT COUNT(1) FROM pending_reviews WHERE package_name = ? AND title = ? AND body = ? AND timestamp >= ? AND timestamp <= ?",
+            arrayOf(packageName, title, body, start.toString(), end.toString())
+        ).use { c ->
+            return c.moveToFirst() && c.getInt(0) > 0
+        }
+    }
+
+    fun insertPendingReview(item: PendingReviewItem): Long {
+        val cv = ContentValues().apply {
+            put("timestamp", item.timestamp)
+            put("package_name", item.packageName)
+            put("source_app", item.sourceApp)
+            put("title", item.title)
+            put("body", item.body)
+            put("currency", item.currency)
+            put("amount_cents", item.amountCents)
+            put("raw_amount", item.rawAmount)
+            put("suggested_merchant", item.suggestedMerchant)
+            put("suggested_type", item.suggestedType.name)
+            put("suggested_category_id", item.suggestedCategoryId)
+            put("reason", item.reason)
+        }
+        val id = writableDatabase.insert("pending_reviews", null, cv)
+        writableDatabase.execSQL(
+            "DELETE FROM pending_reviews WHERE id NOT IN (SELECT id FROM pending_reviews ORDER BY timestamp DESC LIMIT 100)"
+        )
+        bumpRevision()
+        return id
+    }
+
+    fun getPendingReviews(): List<PendingReviewItem> {
+        val list = mutableListOf<PendingReviewItem>()
+        readableDatabase.rawQuery(
+            "SELECT id, timestamp, package_name, source_app, title, body, currency, amount_cents, raw_amount, suggested_merchant, suggested_type, suggested_category_id, reason FROM pending_reviews ORDER BY timestamp DESC LIMIT 100",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val type = runCatching { TransactionType.valueOf(c.getString(10)) }.getOrDefault(TransactionType.EXPENSE)
+                list += PendingReviewItem(
+                    id = c.getLong(0),
+                    timestamp = c.getLong(1),
+                    packageName = c.getString(2),
+                    sourceApp = c.getString(3),
+                    title = c.getString(4),
+                    body = c.getString(5),
+                    currency = c.getString(6),
+                    amountCents = c.getLong(7),
+                    rawAmount = c.getString(8),
+                    suggestedMerchant = c.getString(9),
+                    suggestedType = type,
+                    suggestedCategoryId = c.getString(11),
+                    reason = c.getString(12)
+                )
+            }
+        }
+        return list
+    }
+
+    fun deletePendingReview(id: Long) {
+        writableDatabase.delete("pending_reviews", "id = ?", arrayOf(id.toString()))
+        bumpRevision()
+    }
+
+    fun clearPendingReviews() {
+        writableDatabase.delete("pending_reviews", null, null)
         bumpRevision()
     }
 

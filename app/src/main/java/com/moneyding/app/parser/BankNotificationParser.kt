@@ -2,6 +2,7 @@ package com.moneyding.app.parser
 
 import com.moneyding.app.data.Categories
 import com.moneyding.app.data.MerchantRule
+import com.moneyding.app.data.PendingReviewItem
 import com.moneyding.app.data.TransactionType
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -17,6 +18,7 @@ data class ParsedTransaction(
 
 sealed class ParseResult {
     data class Success(val tx: ParsedTransaction) : ParseResult()
+    data class NeedsReview(val item: PendingReviewItem) : ParseResult()
     data class Ignored(val reason: String) : ParseResult()
 }
 
@@ -27,10 +29,37 @@ object BankNotificationParser {
         "otp", "tac", "secure2u", "verification code", "one-time password", "one time password",
         "approve or reject", "tap to approve", "authorise", "authorize", "security alert",
         "login detected", "new login", "logged in", "password", "pin changed",
-        "promo", "promotion", "voucher", "win up to", "stand a chance", "lucky draw",
-        "cashback up to", "enjoy up to", "limited time", "flash sale", "exclusive deal",
+        "promo", "promotion", "voucher", "cash voucher", "promo code", "use code",
+        "win up to", "stand a chance", "lucky draw", "giveaway", "spin & win", "spin and win",
+        "cashback up to", "enjoy up to", "limited time", "limited-time", "flash sale",
+        "exclusive deal", "exclusive offer", "special offer", "don't miss",
         "refer a friend", "invite friends", "earn up to", "get up to", "rebate up to",
+        "welcome reward", "welcome bonus", "welcome gift", "fractional share", "worth of",
+        "sign up", "sign-up", "open an account", "open account",
+        "apply now", "claim now", "claim your", "redeem now",
+        "tap to claim", "tap to redeem", "tap to explore",
+        "terms and conditions", "terms & conditions", "t&c apply", "t&cs apply", "% off",
+        "promosi", "baucar", "tawaran", "pulangan tunai sehingga", "diskaun sehingga",
+        "berpeluang menang",
         "reminder to pay", "bill is due", "statement is ready", "e-statement", "estatement"
+    )
+
+    // 匹配动态营销/开户/满减/奖励文案的正则规则
+    private val ignorePatterns = listOf(
+        // "Open a Webull account and deposit RM200* to get RM30..."
+        Regex("""(?i)\bopen\s+an?\s+[\w .&'-]{1,30}\baccount\b"""),
+        // "get RM30", "earn RM50", "enjoy RM10", "save up to RM20", "win RM100", "claim RM5"
+        Regex("""(?i)\b(?:get|earn|enjoy|save|win|claim|redeem|unlock)\s+(?:up\s+to\s+)?(?:rm|myr)\s*[0-9]"""),
+        // "up to RM888"
+        Regex("""(?i)\bup\s+to\s+(?:rm|myr)\s*[0-9]"""),
+        // "deposit RM200* to get...", "spend RM50 and earn..."
+        Regex("""(?i)\b(?:deposit|spend|pay|reload|top[\s-]?up)\s+(?:rm|myr)\s*[0-9,.]+\*?\s+(?:and|or|to)\s+(?:get|earn|enjoy|win|receive|claim|redeem|unlock)\b"""),
+        // "when you spend/pay ..."
+        Regex("""(?i)\bwhen\s+you\s+(?:spend|pay|reload|top[\s-]?up|deposit|use|shop)\b"""),
+        // "RM10 off", "MYR 20.00 off"
+        Regex("""(?i)\b(?:rm|myr)\s*[0-9,.]+\s+off\b"""),
+        // "campaign" / "contest" / "t&c" as whole words
+        Regex("""(?i)\b(?:campaign|contest|t&cs?)\b""")
     )
 
     // 内部充值/转账去重关键词（例如 Maybank 给 TNG 充值，或 TNG 自身显示 Reload）
@@ -57,12 +86,22 @@ object BankNotificationParser {
         "paid", "payment", "spent", "you've spent", "you have spent",
         "deducted", "debited", "purchase", "charged", "sent", "transferred",
         "duitnow qr", "duitnow", "bill payment", "auto debit", "direct debit",
-        "dibayar", "pembayaran", "tolak", "bayaran", "transaction of", "pay"
+        "dibayar", "pembayaran", "tolak", "bayaran", "transaction of"
+    )
+
+    // Pure balance/limit alerts (ignored only when no transaction action keyword is present)
+    private val balanceOnlyKeywords = listOf(
+        "balance", "baki", "account summary", "available funds", "remaining limit", "credit limit"
     )
 
     // 匹配 RM 12.50 / RM12.50 / MYR 1,234.50 / RM 20
     private val amountRegex = Regex(
         """(?i)(?:RM|MYR)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"""
+    )
+
+    // Foreign currency amounts (routed to "To review" when accompanied by a transaction keyword)
+    private val foreignAmountRegex = Regex(
+        """(?i)(?:^|[\s(])(USD|SGD|EUR|GBP|JPY|THB|IDR|CNY|RMB|AUD|HKD|TWD|KRW|PHP|VND|INR)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"""
     )
 
     // 常见商户提取正则（按优先级尝试）
@@ -166,7 +205,8 @@ object BankNotificationParser {
         sourceName: String,
         title: String,
         text: String,
-        userRules: List<MerchantRule>
+        userRules: List<MerchantRule>,
+        ownerName: String = ""
     ): ParseResult {
         val combined = listOf(title.trim(), text.trim()).filter { it.isNotEmpty() }.joinToString(" - ")
         if (combined.isBlank()) return ParseResult.Ignored("Empty notification")
@@ -179,35 +219,104 @@ object BankNotificationParser {
                 return ParseResult.Ignored("Non-payment ($kw)")
             }
         }
+        for (pattern in ignorePatterns) {
+            if (pattern.containsMatchIn(combined)) {
+                return ParseResult.Ignored("Promo/marketing pattern")
+            }
+        }
 
-        // 2. Extract RM amount
+        val isTransferText = transferKeywords.any { lower.contains(it) }
+        val isIncomeText = incomeKeywords.any { lower.contains(it) }
+        val isExpenseText = expenseKeywords.any { lower.contains(it) }
+        val hasTxKeyword = isTransferText || isIncomeText || isExpenseText
+
+        // 2. Extract RM/MYR amount, or check for foreign currency alerts
         val amountMatch = amountRegex.find(combined)
-            ?: return ParseResult.Ignored("No RM amount")
+        if (amountMatch == null) {
+            if (!hasTxKeyword && balanceOnlyKeywords.any { lower.contains(it) }) {
+                return ParseResult.Ignored("Balance alert")
+            }
+            val fxMatch = foreignAmountRegex.find(combined)
+            if (fxMatch != null && hasTxKeyword) {
+                val currency = fxMatch.groupValues[1].uppercase(Locale.ROOT)
+                val rawAmt = fxMatch.groupValues[2]
+                val merchant = extractMerchant(title, text, sourceName)
+                val suggestedType = when {
+                    isTransferText -> TransactionType.TRANSFER
+                    isIncomeText && !isExpenseText -> TransactionType.INCOME
+                    else -> TransactionType.EXPENSE
+                }
+                val suggestedCat = when (suggestedType) {
+                    TransactionType.TRANSFER -> Categories.TRANSFER.id
+                    TransactionType.INCOME -> Categories.INCOME.id
+                    TransactionType.EXPENSE -> classifyExpense(merchant, combined, userRules)
+                }
+                return ParseResult.NeedsReview(
+                    PendingReviewItem(
+                        timestamp = System.currentTimeMillis(),
+                        packageName = packageName,
+                        sourceApp = sourceName,
+                        title = title.trim(),
+                        body = text.trim(),
+                        currency = currency,
+                        amountCents = 0L,
+                        rawAmount = "$currency $rawAmt",
+                        suggestedMerchant = merchant,
+                        suggestedType = suggestedType,
+                        suggestedCategoryId = suggestedCat,
+                        reason = "Foreign currency ($currency $rawAmt)"
+                    )
+                )
+            }
+            return ParseResult.Ignored("No RM amount")
+        }
+
         val rawNum = amountMatch.groupValues[1].replace(",", "")
         val amountDouble = rawNum.toDoubleOrNull()
             ?: return ParseResult.Ignored("Invalid amount")
         val amountCents = (amountDouble * 100.0).roundToLong()
         if (amountCents <= 0L) return ParseResult.Ignored("Zero amount")
 
-        // 3. 判断交易类型（转账充值 / 收入 / 支出）
-        val isTransferText = transferKeywords.any { lower.contains(it) }
-        val isIncomeText = incomeKeywords.any { lower.contains(it) }
-        val isExpenseText = expenseKeywords.any { lower.contains(it) }
+        // 3. No recognized transaction keyword: ignore pure balance alerts, send unclear RM alerts to review
+        if (!hasTxKeyword) {
+            if (balanceOnlyKeywords.any { lower.contains(it) }) {
+                return ParseResult.Ignored("Balance alert")
+            }
+            val merchant = extractMerchant(title, text, sourceName)
+            val suggestedCat = classifyExpense(merchant, combined, userRules)
+            return ParseResult.NeedsReview(
+                PendingReviewItem(
+                    timestamp = System.currentTimeMillis(),
+                    packageName = packageName,
+                    sourceApp = sourceName,
+                    title = title.trim(),
+                    body = text.trim(),
+                    currency = "MYR",
+                    amountCents = amountCents,
+                    rawAmount = "RM $rawNum",
+                    suggestedMerchant = merchant,
+                    suggestedType = TransactionType.EXPENSE,
+                    suggestedCategoryId = suggestedCat,
+                    reason = "Unclear notification"
+                )
+            )
+        }
 
+        // 4. Determine transaction type (transfer/self/reload vs income vs expense)
         val merchant = extractMerchant(title, text, sourceName)
         val merchantLower = merchant.lowercase(Locale.ROOT)
         val isEwalletReloadFromBank =
             sourceName != "TNG" && ewalletReloadMerchants.any { merchantLower.contains(it) || lower.contains(it) }
+        val isSelfTransfer = matchesOwnerName(merchant, ownerName)
 
         val type = when {
-            isTransferText || isEwalletReloadFromBank -> TransactionType.TRANSFER
+            isTransferText || isEwalletReloadFromBank || isSelfTransfer -> TransactionType.TRANSFER
             isIncomeText && !isExpenseText -> TransactionType.INCOME
             isExpenseText -> TransactionType.EXPENSE
-            // 如果通知既包含 RM 金额又来自目标支付 App，且未被广告规则拦截，兜底按支出记录并允许用户修正
-            else -> TransactionType.EXPENSE
+            else -> return ParseResult.Ignored("No transaction keyword")
         }
 
-        // 4. 智能分类（优先用户自学习规则 -> 内置大马商户词库 -> 兜底分类）
+        // 5. Category classification (user rules -> built-in Malaysian merchants -> Other)
         val categoryId = when (type) {
             TransactionType.TRANSFER -> Categories.TRANSFER.id
             TransactionType.INCOME -> Categories.INCOME.id
@@ -215,6 +324,7 @@ object BankNotificationParser {
         }
 
         val txNote = when {
+            isSelfTransfer -> "Self transfer"
             lower.contains("for fund transfer") -> "Fund Transfer"
             lower.contains("go+") || lower.contains("goplus") -> "GO+"
             else -> ""
@@ -230,6 +340,22 @@ object BankNotificationParser {
                 note = txNote
             )
         )
+    }
+
+    /** Matches comma/semicolon/newline/slash-separated user name aliases against extracted counterparty name. */
+    fun matchesOwnerName(merchant: String, ownerName: String): Boolean {
+        val rawOwner = ownerName.trim()
+        if (rawOwner.isEmpty()) return false
+        val normMerchant = merchant.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+        if (normMerchant.length < 3) return false
+
+        val aliases = rawOwner.split(',', ';', '\n', '/')
+            .map { it.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ") }
+            .filter { it.length >= 3 }
+
+        return aliases.any { alias ->
+            normMerchant == alias || Regex("""(?i)\b${Regex.escape(alias)}\b""").containsMatchIn(normMerchant)
+        }
     }
 
     fun classifyExpense(
