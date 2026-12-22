@@ -69,6 +69,7 @@ import com.moneyding.app.data.Categories
 import com.moneyding.app.data.DailyAllowanceInfo
 import com.moneyding.app.data.L10n
 import com.moneyding.app.data.LocalAppLang
+import com.moneyding.app.data.PendingReviewItem
 import com.moneyding.app.data.PeriodSummary
 import com.moneyding.app.data.RecurringBill
 import com.moneyding.app.data.Transaction
@@ -86,6 +87,7 @@ import kotlin.math.roundToLong
 @Composable
 fun OverviewScreen(
     transactions: List<Transaction>,
+    pendingReviews: List<PendingReviewItem>,
     dailyAllowance: DailyAllowanceInfo,
     thisMonth: PeriodSummary,
     lastMonth: PeriodSummary,
@@ -101,6 +103,7 @@ fun OverviewScreen(
     onOpenAutoStartSettings: () -> Unit,
     onGoToBudgets: () -> Unit,
     onMarkBillPaid: (RecurringBill, String) -> Unit,
+    onOpenReviewQueue: () -> Unit,
     onSaveTransaction: (Transaction, Boolean) -> Unit,
     onDeleteTransaction: (Long) -> Unit
 ) {
@@ -185,6 +188,50 @@ fun OverviewScreen(
                         onOpenBatterySettings = onOpenBatterySettings,
                         onOpenAutoStartSettings = onOpenAutoStartSettings
                     )
+                }
+            }
+
+            if (pendingReviews.isNotEmpty()) {
+                item {
+                    SurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenReviewQueue),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr(
+                                        "To Review (${pendingReviews.size})",
+                                        "待确认通知 (${pendingReviews.size})",
+                                        "Perlu Semakan (${pendingReviews.size})"
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = tr(
+                                        "Unclear or foreign currency alerts — tap to log or dismiss",
+                                        "未确定或外币通知，点击入账或忽略",
+                                        "Notis tidak jelas atau mata wang asing — ketuk untuk semak"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                            TextButton(onClick = onOpenReviewQueue) {
+                                Text(tr("Review", "处理", "Semak"), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -833,13 +880,13 @@ fun TransactionEditorDialog(
     var merchant by remember { mutableStateOf(initial?.merchant ?: "") }
     var amountText by remember {
         mutableStateOf(
-            if (initial != null) String.format(Locale.US, "%.2f", initial.amount) else ""
+            if (initial != null && initial.amountCents > 0L) String.format(Locale.US, "%.2f", initial.amount) else ""
         )
     }
     var type by remember { mutableStateOf(initial?.type ?: TransactionType.EXPENSE) }
     var categoryId by remember { mutableStateOf(initial?.categoryId ?: Categories.FOOD.id) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
-    var rememberRule by remember { mutableStateOf(initial != null) }
+    var rememberRule by remember { mutableStateOf(initial != null && initial.id != 0L) }
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
@@ -851,7 +898,7 @@ fun TransactionEditorDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (initial == null) tr("New Entry", "手动记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"))
+                Text(if (initial == null || initial.id == 0L) tr("New Entry", "手动记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"))
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
                         Icon(
@@ -991,6 +1038,128 @@ fun TransactionEditorDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(tr("Cancel", "取消", "Batal")) }
+        }
+    )
+}
+
+@Composable
+fun ReviewQueueDialog(
+    items: List<PendingReviewItem>,
+    onDismissDialog: () -> Unit,
+    onSelectToLog: (PendingReviewItem) -> Unit,
+    onDismissItem: (Long) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
+    val semantic = LedgerTheme.colors
+    val lang = LocalAppLang.current
+
+    AlertDialog(
+        onDismissRequest = onDismissDialog,
+        title = {
+            Text(
+                tr(
+                    "To Review (${items.size})",
+                    "待确认通知 (${items.size})",
+                    "Perlu Semakan (${items.size})"
+                )
+            )
+        },
+        text = {
+            if (items.isEmpty()) {
+                Text(
+                    tr(
+                        "All caught up! No notifications waiting for review.",
+                        "没有待确认的通知。",
+                        "Tiada notis menunggu semakan."
+                    )
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.height(380.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(items, key = { it.id }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${L10n.sourceLabel(item.sourceApp, lang)} · ${fmt.format(Date(item.timestamp))}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (item.rawAmount.isNotBlank()) {
+                                        Text(
+                                            text = item.rawAmount,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = item.reason,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = semantic.warning
+                                )
+                                if (item.title.isNotBlank()) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                if (item.body.isNotBlank()) {
+                                    Text(
+                                        text = item.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(onClick = { onDismissItem(item.id) }) {
+                                        Text(
+                                            tr("Dismiss", "忽略", "Abaikan"),
+                                            color = semantic.danger
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Button(onClick = { onSelectToLog(item) }) {
+                                        Text(tr("Log", "记账", "Rekod"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismissDialog) { Text(tr("Close", "关闭", "Tutup")) }
+        },
+        dismissButton = {
+            if (items.isNotEmpty()) {
+                TextButton(onClick = onClearAll) {
+                    Text(tr("Clear All", "全部忽略", "Padam Semua"), color = semantic.danger)
+                }
+            }
         }
     )
 }

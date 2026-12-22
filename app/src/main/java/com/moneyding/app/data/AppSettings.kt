@@ -129,4 +129,9 @@ class AppSettings(context: Context) {
     var autostartOpened: Boolean
         get() = prefs.getBoolean("autostart_opened", false)
         set(value) = prefs.edit().putBoolean("autostart_opened", value).apply()
+
+    // Comma-separated own name / aliases used to detect transfers between the user's own accounts
+    var ownerFullName: String
+        get() = prefs.getString("owner_full_name", "") ?: ""
+        set(value) = prefs.edit().putString("owner_full_name", value.trim()).apply()
 }

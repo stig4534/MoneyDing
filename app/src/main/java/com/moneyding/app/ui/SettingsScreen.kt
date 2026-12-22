@@ -28,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,12 +62,14 @@ import java.util.Locale
 fun SettingsScreen(
     settings: AppSettings,
     logs: List<NotificationLog>,
+    pendingReviewsCount: Int,
     rulesCount: Int,
     appLanguage: AppLanguage,
     themeMode: ThemeMode,
     themePreset: AppThemePreset,
     onChangeLanguage: (AppLanguage) -> Unit,
     onOpenRulesAndTester: () -> Unit,
+    onOpenReviewQueue: () -> Unit,
     onChangeThemeMode: (ThemeMode) -> Unit,
     onChangeThemePreset: (AppThemePreset) -> Unit,
     onOpenListenerSettings: () -> Unit,
@@ -85,6 +88,7 @@ fun SettingsScreen(
     var weeklyEnabled by remember { mutableStateOf(settings.weeklyReportEnabled) }
     var weeklyDow by remember { mutableIntStateOf(settings.weeklyReportDayOfWeek) }
     var monthlyEnabled by remember { mutableStateOf(settings.monthlyReportEnabled) }
+    var ownerName by remember { mutableStateOf(settings.ownerFullName) }
     var showLogsDialog by remember { mutableStateOf(false) }
 
     val lang = LocalAppLang.current
@@ -248,6 +252,37 @@ fun SettingsScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                    Text(
+                        text = tr("My Name (Self-transfer)", "本人姓名（同名互转识别）", "Nama Sendiri (Pindahan Kendiri)"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = ownerName,
+                        onValueChange = {
+                            ownerName = it
+                            settings.ownerFullName = it
+                        },
+                        placeholder = { Text(tr("e.g. TAN AH KOW", "如：TAN AH KOW（多人可用逗号分隔）", "cth. TAN AH KOW")) },
+                        supportingText = {
+                            Text(
+                                tr(
+                                    "Transfers matching your name count as Transfers (separate aliases with commas)",
+                                    "转账对方匹配本人姓名时自动归类为转账/互转（支持逗号分隔别名）",
+                                    "Pindahan ke nama sendiri dikira Pindahan (pisahkan alias dengan koma)"
+                                ),
+                                fontSize = 11.sp
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -335,6 +370,11 @@ fun SettingsScreen(
                         SecondaryBtn(tr("Logs (${logs.size})", "捕获日志 (${logs.size})", "Log (${logs.size})"), { showLogsDialog = true }, Modifier.weight(1f))
                     }
                     SecondaryBtn(
+                        tr("To Review ($pendingReviewsCount)", "待确认队列 ($pendingReviewsCount)", "Perlu Semakan ($pendingReviewsCount)"),
+                        onOpenReviewQueue,
+                        Modifier.fillMaxWidth()
+                    )
+                    SecondaryBtn(
                         tr("Rules & Tester ($rulesCount)", "分类规则与测试 ($rulesCount)", "Peraturan & Uji ($rulesCount)"),
                         onOpenRulesAndTester,
                         Modifier.fillMaxWidth()
@@ -350,7 +390,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = tr("MoneyDing v1.2.1 · Offline", "MoneyDing v1.2.1 · 纯本地离线", "MoneyDing v1.2.1 · Luar talian"),
+                text = tr("MoneyDing v1.2.2 · Offline", "MoneyDing v1.2.2 · 纯本地离线", "MoneyDing v1.2.2 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

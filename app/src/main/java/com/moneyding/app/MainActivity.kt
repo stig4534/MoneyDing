@@ -59,6 +59,7 @@ import com.moneyding.app.data.ImpulseSavingsCalculator
 import com.moneyding.app.data.JsonBackupManager
 import com.moneyding.app.data.L10n
 import com.moneyding.app.data.LocalAppLang
+import com.moneyding.app.data.PendingReviewItem
 import com.moneyding.app.data.TimeRanges
 import com.moneyding.app.data.Transaction
 import com.moneyding.app.data.TransactionType
@@ -77,9 +78,11 @@ import com.moneyding.app.ui.BillsAndBudgetsScreen
 import com.moneyding.app.ui.OnboardingScreen
 import com.moneyding.app.ui.OverviewScreen
 import com.moneyding.app.ui.ReportsScreen
+import com.moneyding.app.ui.ReviewQueueDialog
 import com.moneyding.app.ui.RulesAndTesterScreen
 import com.moneyding.app.ui.SettingsScreen
 import com.moneyding.app.ui.ThemeMode
+import com.moneyding.app.ui.TransactionEditorDialog
 import com.moneyding.app.ui.WishlistScreen
 import com.moneyding.app.util.AutoStartHelper
 import com.moneyding.app.widget.LedgerWidgetProvider
@@ -355,6 +358,9 @@ private fun MainAppScaffold(
     }
     val rules = remember(rev) { db.getMerchantRules() }
     val logs = remember(rev) { db.getNotificationLogs() }
+    val pendingReviews = remember(rev) { db.getPendingReviews() }
+    var showReviewDialog by remember { mutableStateOf(false) }
+    var loggingReviewItem by remember { mutableStateOf<PendingReviewItem?>(null) }
     val bills = remember(rev) { db.getRecurringBills() }
     val budgets = remember(rev) { db.getBudgets() }
     val wishlistItems = remember(rev) { db.getWishlistItems() }
@@ -493,10 +499,15 @@ private fun MainAppScaffold(
                         },
                         onDeleteRule = { id -> db.deleteMerchantRule(id) },
                         onSimulateNotification = { pkg, sourceName, title, text ->
-                            when (val parsed = BankNotificationParser.parse(pkg, sourceName, title, text, db.getMerchantRules())) {
+                            when (val parsed = BankNotificationParser.parse(pkg, sourceName, title, text, db.getMerchantRules(), settings.ownerFullName)) {
                                 is ParseResult.Ignored -> {
                                     db.logNotification(pkg, title, text, "Test ignored: ${parsed.reason}")
                                     "Ignored: ${parsed.reason}"
+                                }
+                                is ParseResult.NeedsReview -> {
+                                    db.insertPendingReview(parsed.item)
+                                    db.logNotification(pkg, title, text, "Test review: ${parsed.item.reason}")
+                                    "To review: ${parsed.item.reason}"
                                 }
                                 is ParseResult.Success -> {
                                     val p = parsed.tx
@@ -507,6 +518,7 @@ private fun MainAppScaffold(
                                         merchant = p.merchant,
                                         categoryId = p.categoryId,
                                         sourceApp = sourceName,
+                                        note = p.note,
                                         rawText = "$title | $text"
                                     )
                                     val id = db.insertTransaction(tx)
@@ -527,6 +539,7 @@ private fun MainAppScaffold(
             } else when (tabIndex) {
                 0 -> OverviewScreen(
                     transactions = transactions,
+                    pendingReviews = pendingReviews,
                     dailyAllowance = dailyAllowance,
                     thisMonth = thisMonth,
                     lastMonth = lastMonth,
@@ -542,6 +555,7 @@ private fun MainAppScaffold(
                     onOpenAutoStartSettings = onOpenAutoStartSettings,
                     onGoToBudgets = { tabIndex = 3 },
                     onMarkBillPaid = markBillPaid,
+                    onOpenReviewQueue = { showReviewDialog = true },
                     onSaveTransaction = { tx, learnRule ->
                         if (tx.id == 0L) db.insertTransaction(tx) else db.updateTransaction(tx)
                         if (learnRule && tx.merchant.isNotBlank() && tx.merchant != "Manual" && tx.merchant != "手动记账") {
@@ -664,12 +678,14 @@ private fun MainAppScaffold(
                 4 -> SettingsScreen(
                     settings = settings,
                     logs = logs,
+                    pendingReviewsCount = pendingReviews.size,
                     rulesCount = rules.size,
                     appLanguage = appLanguage,
                     themeMode = themeMode,
                     themePreset = themePreset,
                     onChangeLanguage = onChangeLanguage,
                     onOpenRulesAndTester = { showRulesPage = true },
+                    onOpenReviewQueue = { showReviewDialog = true },
                     onChangeThemeMode = onChangeThemeMode,
                     onChangeThemePreset = onChangeThemePreset,
                     onOpenListenerSettings = onOpenListenerSettings,
@@ -699,5 +715,60 @@ private fun MainAppScaffold(
                 )
             }
         }
+    }
+
+    if (showReviewDialog) {
+        ReviewQueueDialog(
+            items = pendingReviews,
+            onDismissDialog = { showReviewDialog = false },
+            onSelectToLog = { item ->
+                showReviewDialog = false
+                loggingReviewItem = item
+            },
+            onDismissItem = { id -> db.deletePendingReview(id) },
+            onClearAll = {
+                db.clearPendingReviews()
+                showReviewDialog = false
+            }
+        )
+    }
+
+    loggingReviewItem?.let { item ->
+        val rawCombined = listOf(item.title, item.body).filter { it.isNotBlank() }.joinToString(" | ")
+        val prefillNote = if (item.currency != "MYR" && item.rawAmount.isNotBlank()) item.rawAmount else ""
+        TransactionEditorDialog(
+            initial = Transaction(
+                id = 0L,
+                timestamp = item.timestamp,
+                amountCents = item.amountCents,
+                type = item.suggestedType,
+                merchant = item.suggestedMerchant,
+                categoryId = item.suggestedCategoryId,
+                sourceApp = item.sourceApp,
+                note = prefillNote,
+                rawText = rawCombined
+            ),
+            onDismiss = {
+                loggingReviewItem = null
+                if (pendingReviews.isNotEmpty()) showReviewDialog = true
+            },
+            onSave = { tx, learnRule ->
+                db.insertTransaction(tx)
+                db.deletePendingReview(item.id)
+                if (learnRule && tx.merchant.isNotBlank() && tx.merchant != "Manual") {
+                    db.upsertMerchantRule(tx.merchant, tx.categoryId)
+                    db.applyCategoryToMatchingExpenses(tx.merchant, tx.categoryId)
+                }
+                if (tx.type == TransactionType.EXPENSE) {
+                    BudgetAlertChecker.checkAfterExpense(app, db, tx.categoryId)
+                }
+                LedgerWidgetProvider.refreshAll(app)
+                loggingReviewItem = null
+            },
+            onDelete = {
+                db.deletePendingReview(item.id)
+                loggingReviewItem = null
+            }
+        )
     }
 }

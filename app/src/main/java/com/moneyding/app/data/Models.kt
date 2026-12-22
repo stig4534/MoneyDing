@@ -32,6 +32,22 @@ data class NotificationLog(
     val status: String
 )
 
+data class PendingReviewItem(
+    val id: Long = 0,
+    val timestamp: Long,
+    val packageName: String,
+    val sourceApp: String,
+    val title: String,
+    val body: String,
+    val currency: String = "MYR",
+    val amountCents: Long = 0L,
+    val rawAmount: String = "",
+    val suggestedMerchant: String = "",
+    val suggestedType: TransactionType = TransactionType.EXPENSE,
+    val suggestedCategoryId: String = Categories.OTHER.id,
+    val reason: String = ""
+)
+
 data class CategoryBreakdown(
     val category: ExpenseCategory,
     val totalCents: Long,

@@ -115,6 +115,31 @@ object NotificationHelper {
             .notify((System.currentTimeMillis() % 100000).toInt() + 2000, notif)
     }
 
+    fun showReviewNeededNotification(context: Context, sourceApp: String, reason: String, preview: String) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+        val lang = currentLang(context)
+        val title = trLang(
+            lang,
+            "Needs review · $sourceApp",
+            "待确认 · $sourceApp",
+            "Perlu semakan · $sourceApp"
+        )
+        val body = "$reason · $preview"
+
+        val notif = NotificationCompat.Builder(context, CHANNEL_CAPTURE)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(mainPendingIntent(context, 1004))
+            .build()
+
+        NotificationManagerCompat.from(context)
+            .notify((System.currentTimeMillis() % 100000).toInt() + 3000, notif)
+    }
+
     fun showWeeklyReportNotification(
         context: Context,
         thisWeek: PeriodSummary,
