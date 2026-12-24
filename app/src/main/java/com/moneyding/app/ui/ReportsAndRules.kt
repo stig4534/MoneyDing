@@ -128,6 +128,14 @@ fun ReportsScreen(
             else -> 0L to Long.MAX_VALUE
         }
     }
+    val baselineRange = remember(selectedTab, today) {
+        when (selectedTab) {
+            0 -> TimeRanges.lastWeekRange(today)
+            1 -> TimeRanges.lastMonthRange(today)
+            2 -> TimeRanges.twoMonthsAgoRange(today)
+            else -> null
+        }
+    }
     val drillDateTimeFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
     val monthTxsByDate = remember(allTransactions, calendarMonth) {
         allTransactions
@@ -502,17 +510,88 @@ fun ReportsScreen(
                     tx.timestamp < rangeEnd
             }
         }
+        val prevCatSum = remember(allTransactions, catId, baselineRange) {
+            baselineRange?.let { (bs, be) ->
+                allTransactions.filter { tx ->
+                    tx.type == TransactionType.EXPENSE &&
+                        tx.categoryId == catId &&
+                        tx.timestamp >= bs &&
+                        tx.timestamp < be
+                }.sumOf { it.amountCents }
+            }
+        }
         val catSum = matching.sumOf { it.amountCents }
+        val avgCents = if (matching.isNotEmpty()) catSum / matching.size else 0L
+
+        var mealFilter by remember(catId) { mutableStateOf<String?>(null) }
+        var merchantFilter by remember(catId) { mutableStateOf<String?>(null) }
+
+        val mealBuckets = remember(matching, catId, zone) {
+            if (catId != Categories.FOOD.id) emptyList()
+            else {
+                val grouped = matching.groupBy { L10n.inferMealTag(it, zone) }
+                (L10n.MEAL_TAGS + "OtherMeal").mapNotNull { tag ->
+                    val list = grouped[tag].orEmpty()
+                    if (list.isEmpty()) null
+                    else Triple(tag, list.sumOf { it.amountCents }, list.size)
+                }.sortedByDescending { it.second }
+            }
+        }
+
+        val topMerchants = remember(matching) {
+            matching.groupBy { it.merchant.trim().ifEmpty { "Unknown" } }
+                .map { (name, list) -> Triple(name, list.sumOf { it.amountCents }, list.size) }
+                .sortedByDescending { it.second }
+                .take(5)
+        }
+
+        val visibleTxs = remember(matching, mealFilter, merchantFilter, zone) {
+            matching.filter { tx ->
+                val okMeal = mealFilter == null || L10n.inferMealTag(tx, zone) == mealFilter
+                val okMerch = merchantFilter == null || tx.merchant.trim().equals(merchantFilter, ignoreCase = false)
+                okMeal && okMerch
+            }
+        }
+
+        val topMeal = mealBuckets.firstOrNull { it.first != "OtherMeal" }
+        val topMerchant = topMerchants.firstOrNull()
+        val insightLine = when {
+            catSum <= 0L -> ""
+            topMeal != null && topMerchant != null -> {
+                val mealPct = ((topMeal.second * 100) / catSum).toInt()
+                tr(
+                    "Focus: ${L10n.mealTagLabel(topMeal.first, lang)} ($mealPct%) · ${topMerchant.first} (${formatRM(topMerchant.second)})",
+                    "重点：${L10n.mealTagLabel(topMeal.first, lang)} ($mealPct%) · ${topMerchant.first} (${formatRM(topMerchant.second)})",
+                    "Fokus: ${L10n.mealTagLabel(topMeal.first, lang)} ($mealPct%) · ${topMerchant.first} (${formatRM(topMerchant.second)})"
+                )
+            }
+            topMerchant != null -> {
+                val mPct = ((topMerchant.second * 100) / catSum).toInt()
+                tr(
+                    "Top driver: ${topMerchant.first} (${formatRM(topMerchant.second)} · $mPct%)",
+                    "主开销：${topMerchant.first}（${formatRM(topMerchant.second)} · $mPct%）",
+                    "Utama: ${topMerchant.first} (${formatRM(topMerchant.second)} · $mPct%)"
+                )
+            }
+            else -> ""
+        }
+
         LedgerDialog(
             onDismissRequest = { drilldownCatId = null },
             title = {
                 Text(
-                    text = "${cat.emoji} ${L10n.categoryName(catId, lang)} · ${formatRM(catSum)}",
+                    text = "${cat.emoji} ${L10n.categoryName(catId, lang)}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = formatRM(catSum),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = cat.color
                 )
             },
             content = {
@@ -520,10 +599,225 @@ fun ReportsScreen(
                     Text(tr("No records", "暂无记录", "Tiada rekod"))
                 } else {
                     LazyColumn(
-                        modifier = Modifier.height(380.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.height(440.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(matching, key = { it.id }) { tx ->
+                        // Summary metrics + period comparison + actionable focus line
+                        item {
+                            SurfaceCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 14.dp,
+                                containerColor = cat.color.copy(alpha = 0.08f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = tr(
+                                                "${matching.size} tx · Avg ${formatRM(avgCents)}",
+                                                "${matching.size} 笔 · 均 ${formatRM(avgCents)}",
+                                                "${matching.size} rekod · Purata ${formatRM(avgCents)}"
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        if (prevCatSum != null) {
+                                            val diff = catSum - prevCatSum
+                                            val pctText = if (prevCatSum > 0L) " (${if (diff >= 0) "+" else ""}${((diff * 100) / prevCatSum)}%)" else ""
+                                            val diffColor = when {
+                                                diff > 0L -> semantic.danger
+                                                diff < 0L -> semantic.positive
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                            Text(
+                                                text = when {
+                                                    prevCatSum == 0L -> tr("New vs $compareLabel", "较${compareLabel}新增", "Baru")
+                                                    diff > 0L -> "+${formatRM(diff)}$pctText"
+                                                    diff < 0L -> "-${formatRM(abs(diff))}$pctText"
+                                                    else -> tr("Flat", "持平", "Sama")
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = diffColor
+                                            )
+                                        }
+                                    }
+                                    if (insightLine.isNotEmpty()) {
+                                        Text(
+                                            text = insightLine,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Food meal-period breakdown (%)
+                        if (mealBuckets.isNotEmpty()) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = tr("By Meal Time (tap to filter)", "按餐次占比（点击筛选）", "Mengikut Waktu Makan"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    mealBuckets.forEach { (tag, sumCents, count) ->
+                                        val ratio = if (catSum > 0L) sumCents.toFloat() / catSum.toFloat() else 0f
+                                        val pct = (ratio * 100).toInt()
+                                        val active = mealFilter == tag
+                                        val barColor = when (tag) {
+                                            "Breakfast" -> Color(0xFFF59E0B)
+                                            "Lunch" -> Color(0xFF10B981)
+                                            "Dinner" -> Color(0xFFEF4444)
+                                            "Supper" -> Color(0xFF6366F1)
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (active) barColor.copy(alpha = 0.14f)
+                                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                                )
+                                                .clickable {
+                                                    mealFilter = if (active) null else tag
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${L10n.mealTagEmoji(tag)} ${L10n.mealTagLabel(tag, lang)} ($count)",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = "${formatRM(sumCents)} · $pct%",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = barColor
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { ratio.coerceIn(0f, 1f) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(3.dp)),
+                                                color = barColor,
+                                                trackColor = barColor.copy(alpha = 0.16f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Top Merchants breakdown (%)
+                        if (topMerchants.size >= 2 || (topMerchants.isNotEmpty() && catId != Categories.FOOD.id)) {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = tr("Top Places (tap to filter)", "消费最多商户（点击筛选）", "Tempat Tertinggi"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    topMerchants.forEach { (merch, sumCents, count) ->
+                                        val ratio = if (catSum > 0L) sumCents.toFloat() / catSum.toFloat() else 0f
+                                        val pct = (ratio * 100).toInt()
+                                        val active = merchantFilter == merch
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (active) cat.color.copy(alpha = 0.14f)
+                                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                                                )
+                                                .clickable {
+                                                    merchantFilter = if (active) null else merch
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "$merch ($count)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "${formatRM(sumCents)} · $pct%",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = cat.color
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { ratio.coerceIn(0f, 1f) },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(3.dp)),
+                                                color = cat.color,
+                                                trackColor = cat.color.copy(alpha = 0.14f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Filtered records header
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = tr(
+                                        "Records (${visibleTxs.size})",
+                                        "明细 (${visibleTxs.size})",
+                                        "Rekod (${visibleTxs.size})"
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (mealFilter != null || merchantFilter != null) {
+                                    TextButton(onClick = { mealFilter = null; merchantFilter = null }) {
+                                        Text(tr("Clear filter", "清除筛选", "Reset"), fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        items(visibleTxs, key = { it.id }) { tx ->
                             TransactionRow(
                                 tx = tx,
                                 timeText = drillDateTimeFmt.format(Date(tx.timestamp)),

@@ -408,6 +408,20 @@ class BankNotificationParserTest {
             "晚餐 · kopitiam",
             com.moneyding.app.data.L10n.localizedMealNote("Dinner · kopitiam", com.moneyding.app.data.AppLanguage.ZH)
         )
+
+        fun txAt(h: Int, m: Int, merch: String, note: String) = com.moneyding.app.data.Transaction(
+            timestamp = ms(h, m),
+            amountCents = 800L,
+            type = TransactionType.EXPENSE,
+            merchant = merch,
+            categoryId = Categories.FOOD.id,
+            sourceApp = "TNG",
+            note = note
+        )
+        assertEquals("Breakfast", com.moneyding.app.data.L10n.inferMealTag(txAt(12, 0, "Kedai", "两天早餐"), zone))
+        assertEquals("OtherMeal", com.moneyding.app.data.L10n.inferMealTag(txAt(12, 0, "TI HOCK HAN", "Transfer to Wallet"), zone))
+        assertEquals("Dinner", com.moneyding.app.data.L10n.inferMealTag(txAt(19, 15, "TI HOCK HAN", ""), zone))
+        assertEquals("Supper", com.moneyding.app.data.L10n.inferMealTag(txAt(23, 10, "Mamak", ""), zone))
     }
 }
 

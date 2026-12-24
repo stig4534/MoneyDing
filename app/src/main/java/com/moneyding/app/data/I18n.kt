@@ -110,6 +110,7 @@ object L10n {
         "Lunch" -> trLang(lang, "Lunch", "午餐", "Tengah hari")
         "Dinner" -> trLang(lang, "Dinner", "晚餐", "Makan malam")
         "Supper" -> trLang(lang, "Supper", "宵夜", "Lewat malam")
+        "OtherMeal" -> trLang(lang, "Unset", "未分餐", "Lain")
         else -> tag
     }
 
@@ -118,7 +119,31 @@ object L10n {
         "Lunch" -> "🍱"
         "Dinner" -> "🍜"
         "Supper" -> "🌙"
+        "OtherMeal" -> "🕒"
         else -> "🍽️"
+    }
+
+    /**
+     * Infers meal tag for a Food transaction:
+     * 1) Explicit meal tags/keywords in note or merchant take priority.
+     * 2) Imported 12:00 placeholder rows without meal keywords map to "OtherMeal" (avoids inflating Lunch).
+     * 3) Real timestamps fall back to local hour bucket.
+     */
+    fun inferMealTag(
+        tx: Transaction,
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): String {
+        val text = "${tx.note} ${tx.merchant}".lowercase(java.util.Locale.ROOT)
+        return when {
+            text.contains("breakfast") || text.contains("早餐") || text.contains("早饭") || text.contains("sarapan") -> "Breakfast"
+            text.contains("lunch") || text.contains("午餐") || text.contains("午饭") || text.contains("tengah hari") -> "Lunch"
+            text.contains("dinner") || text.contains("晚餐") || text.contains("晚饭") || text.contains("makan malam") -> "Dinner"
+            text.contains("supper") || text.contains("宵夜") || text.contains("夜宵") || text.contains("lewat malam") -> "Supper"
+            else -> {
+                val zdt = java.time.Instant.ofEpochMilli(tx.timestamp).atZone(zoneId)
+                if (zdt.hour == 12 && zdt.minute == 0) "OtherMeal" else mealTagForTimestamp(tx.timestamp, zoneId)
+            }
+        }
     }
 
     /** Localizes canonical meal tags inside a transaction note while preserving custom text. */
