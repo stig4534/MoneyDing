@@ -2,13 +2,16 @@ package com.moneyding.app.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,20 +21,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,9 +69,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -834,7 +847,7 @@ fun TransactionRow(
                 }
                 if (tx.note.isNotBlank()) {
                     Text(
-                        text = tx.note,
+                        text = L10n.localizedMealNote(tx.note, lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -892,29 +905,59 @@ fun TransactionEditorDialog(
     var rememberRule by remember { mutableStateOf(initial != null && initial.id != 0L) }
     var selectedTimestamp by remember { mutableStateOf(initial?.timestamp ?: System.currentTimeMillis()) }
     val context = LocalContext.current
-    val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.US) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val semantic = LedgerTheme.colors
     val lang = LocalAppLang.current
 
+    val amountColor = when (type) {
+        TransactionType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+        TransactionType.INCOME -> semantic.positive
+        TransactionType.TRANSFER -> semantic.info
+    }
+    val amountTintBg = when (type) {
+        TransactionType.EXPENSE -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        TransactionType.INCOME -> semantic.positiveContainer.copy(alpha = 0.45f)
+        TransactionType.TRANSFER -> semantic.infoContainer.copy(alpha = 0.45f)
+    }
+    val activeMealTag = remember(note) {
+        note.split(" · ").firstOrNull { it in L10n.MEAL_TAGS }
+    }
+
     LedgerDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                if (initial == null || initial.id == 0L) tr("New Entry", "手动记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                val activeCat = Categories.byId(categoryId)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(activeCat.color.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(activeCat.emoji, fontSize = 14.sp)
+                }
+                Text(
+                    if (initial == null || initial.id == 0L) tr("New Entry", "记一笔", "Rekod Baru") else tr("Edit Entry", "编辑账单", "Edit Rekod"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (onDelete != null) {
-                TextButton(onClick = onDelete) {
+                IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = tr("Delete", "删除", "Padam"),
                         tint = semantic.danger,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(tr("Delete", "删除", "Padam"), color = semantic.danger)
                 }
             }
         },
@@ -923,140 +966,431 @@ fun TransactionEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                // 1. Segmented Pill Control (Expense / Income / Transfer)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TransactionType.entries.forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = {
-                                type = t
-                                if (t == TransactionType.INCOME) categoryId = Categories.INCOME.id
-                                else if (t == TransactionType.TRANSFER) categoryId = Categories.TRANSFER.id
-                                else if (categoryId == Categories.INCOME.id || categoryId == Categories.TRANSFER.id) {
-                                    categoryId = Categories.FOOD.id
+                        val selected = type == t
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                                )
+                                .then(
+                                    if (selected) Modifier.border(
+                                        1.dp,
+                                        semantic.cardBorder,
+                                        RoundedCornerShape(10.dp)
+                                    ) else Modifier
+                                )
+                                .clickable {
+                                    type = t
+                                    if (t == TransactionType.INCOME) categoryId = Categories.INCOME.id
+                                    else if (t == TransactionType.TRANSFER) categoryId = Categories.TRANSFER.id
+                                    else if (categoryId == Categories.INCOME.id || categoryId == Categories.TRANSFER.id) {
+                                        categoryId = Categories.FOOD.id
+                                    }
                                 }
-                            },
-                            label = { ChipText(L10n.txTypeLabel(t, lang)) }
-                        )
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = L10n.txTypeLabel(t, lang),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) {
+                                    when (t) {
+                                        TransactionType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+                                        TransactionType.INCOME -> semantic.positive
+                                        TransactionType.TRANSFER -> semantic.info
+                                    }
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text(tr("Amount (RM)", "金额 (RM)", "Jumlah (RM)")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = merchant,
-                    onValueChange = { merchant = it },
-                    label = { Text(tr("Merchant", "商户 / 项目", "Peniaga / Item")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (type == TransactionType.EXPENSE) {
-                    Text(tr("Category", "分类", "Kategori"), style = MaterialTheme.typography.labelMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                // 2. Hero Borderless Amount Input
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(amountTintBg)
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Categories.expenseCategories.forEach { cat ->
-                            FilterChip(
-                                selected = categoryId == cat.id,
-                                onClick = { categoryId = cat.id },
-                                label = { Text("${cat.emoji} ${L10n.categoryName(cat.id, lang)}", fontSize = 12.sp) }
+                        Text(
+                            text = "RM",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = amountColor.copy(alpha = 0.65f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (amountText.isEmpty()) {
+                                Text(
+                                    text = "0.00",
+                                    fontSize = 36.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = amountColor.copy(alpha = 0.28f),
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            }
+                            BasicTextField(
+                                value = amountText,
+                                onValueChange = { raw ->
+                                    val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
+                                    amountText = filtered
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                textStyle = TextStyle(
+                                    color = amountColor,
+                                    fontSize = 36.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Start,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.width(IntrinsicSize.Min).widthIn(min = 84.dp, max = 210.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 3. Minimalist Grouped Form Card (no clunky outlined text boxes)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                        .border(1.dp, semantic.cardBorder, RoundedCornerShape(16.dp))
+                ) {
+                    // Merchant Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Storefront,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (merchant.isEmpty()) {
+                                Text(
+                                    text = tr("Merchant or item", "商户 / 项目名称", "Peniaga atau item"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                )
+                            }
+                            BasicTextField(
+                                value = merchant,
+                                onValueChange = { merchant = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
 
+                    HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    // Date & Time Row
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { rememberRule = !rememberRule }
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Checkbox(checked = rememberRule, onCheckedChange = { rememberRule = it })
-                        Text(
-                            text = tr("Apply to past & future records", "同步更新历史并记住该商户", "Guna untuk rekod lalu & baru"),
-                            style = MaterialTheme.typography.bodySmall
+                        Row(
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable {
+                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = selectedTimestamp }
+                                    DatePickerDialog(
+                                        context,
+                                        { _, y, m, d ->
+                                            cal.set(java.util.Calendar.YEAR, y)
+                                            cal.set(java.util.Calendar.MONTH, m)
+                                            cal.set(java.util.Calendar.DAY_OF_MONTH, d)
+                                            selectedTimestamp = cal.timeInMillis
+                                        },
+                                        cal.get(java.util.Calendar.YEAR),
+                                        cal.get(java.util.Calendar.MONTH),
+                                        cal.get(java.util.Calendar.DAY_OF_MONTH)
+                                    ).show()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = dateFmt.format(Date(selectedTimestamp)),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable {
+                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = selectedTimestamp }
+                                    TimePickerDialog(
+                                        context,
+                                        { _, h, min ->
+                                            cal.set(java.util.Calendar.HOUR_OF_DAY, h)
+                                            cal.set(java.util.Calendar.MINUTE, min)
+                                            selectedTimestamp = cal.timeInMillis
+                                        },
+                                        cal.get(java.util.Calendar.HOUR_OF_DAY),
+                                        cal.get(java.util.Calendar.MINUTE),
+                                        true
+                                    ).show()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = timeFmt.format(Date(selectedTimestamp)),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = semantic.cardBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    // Note Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.EditNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (note.isEmpty()) {
+                                Text(
+                                    text = tr("Add a note (optional)", "添加备注（可选）", "Tambah nota (pilihan)"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                )
+                            }
+                            BasicTextField(
+                                value = note,
+                                onValueChange = { note = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SecondaryBtn(
-                        text = "📅 ${dateFmt.format(Date(selectedTimestamp))}",
-                        onClick = {
-                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = selectedTimestamp }
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    cal.set(java.util.Calendar.YEAR, y)
-                                    cal.set(java.util.Calendar.MONTH, m)
-                                    cal.set(java.util.Calendar.DAY_OF_MONTH, d)
-                                    selectedTimestamp = cal.timeInMillis
-                                },
-                                cal.get(java.util.Calendar.YEAR),
-                                cal.get(java.util.Calendar.MONTH),
-                                cal.get(java.util.Calendar.DAY_OF_MONTH)
-                            ).show()
-                        },
-                        modifier = Modifier.weight(1.25f)
-                    )
-                    SecondaryBtn(
-                        text = "🕒 ${timeFmt.format(Date(selectedTimestamp))}",
-                        onClick = {
-                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = selectedTimestamp }
-                            TimePickerDialog(
-                                context,
-                                { _, h, min ->
-                                    cal.set(java.util.Calendar.HOUR_OF_DAY, h)
-                                    cal.set(java.util.Calendar.MINUTE, min)
-                                    selectedTimestamp = cal.timeInMillis
-                                },
-                                cal.get(java.util.Calendar.HOUR_OF_DAY),
-                                cal.get(java.util.Calendar.MINUTE),
-                                true
-                            ).show()
-                        },
-                        modifier = Modifier.weight(0.95f)
-                    )
-                }
+                // 4. Category Pills (Soft tinted pills, no heavy Material chip borders)
+                if (type == TransactionType.EXPENSE) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            tr("Category", "分类", "Kategori"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Categories.expenseCategories.forEach { cat ->
+                                val selected = categoryId == cat.id
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) cat.color.copy(alpha = 0.16f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        )
+                                        .border(
+                                            width = if (selected) 1.2.dp else 1.dp,
+                                            color = if (selected) cat.color else Color.Transparent,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            categoryId = cat.id
+                                            if (cat.id == Categories.FOOD.id && note.isBlank()) {
+                                                note = L10n.mealTagForTimestamp(selectedTimestamp)
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(cat.emoji, fontSize = 14.sp)
+                                    Text(
+                                        text = L10n.categoryName(cat.id, lang),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) cat.color else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
 
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text(tr("Note (optional)", "备注（可选）", "Nota (pilihan)")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    // Quick Meal Tag strip for Food expenses
+                    if (categoryId == Categories.FOOD.id) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                tr("Meal Time", "餐次", "Waktu Makan"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                L10n.MEAL_TAGS.forEach { tag ->
+                                    val selected = activeMealTag == tag
+                                    val accent = Categories.FOOD.color
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (selected) accent.copy(alpha = 0.16f)
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (selected) accent else Color.Transparent,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable {
+                                                val extras = note.split(" · ")
+                                                    .map { it.trim() }
+                                                    .filter { it.isNotEmpty() && it !in L10n.MEAL_TAGS }
+                                                note = if (selected) {
+                                                    extras.joinToString(" · ")
+                                                } else {
+                                                    (listOf(tag) + extras).joinToString(" · ")
+                                                }
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(L10n.mealTagEmoji(tag), fontSize = 12.sp)
+                                        Text(
+                                            text = L10n.mealTagLabel(tag, lang),
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. Remember merchant rule toggle (Switch instead of clunky Checkbox)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            .clickable { rememberRule = !rememberRule }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr("Apply to past & future", "同步历史并记住商户", "Guna rekod lalu & baru"),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(checked = rememberRule, onCheckedChange = { rememberRule = it })
+                    }
+                }
 
                 if (initial != null && initial.rawText.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     ) {
                         Text(
                             text = "${tr("Raw", "原始", "Asal")}: ${initial.rawText}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(8.dp)
+                            modifier = Modifier.padding(10.dp)
                         )
                     }
                 }
             }
         },
         actions = {
-            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss)
+            SecondaryBtn(tr("Cancel", "取消", "Batal"), onDismiss, Modifier.weight(1f))
             PrimaryBtn(tr("Save", "保存", "Simpan"), {
                 val amt = amountText.replace(",", "").toDoubleOrNull() ?: return@PrimaryBtn
                 val cents = (amt * 100.0).roundToLong()
@@ -1079,7 +1413,7 @@ fun TransactionEditorDialog(
                     rawText = initial?.rawText ?: ""
                 )
                 onSave(tx, rememberRule && type == TransactionType.EXPENSE)
-            })
+            }, Modifier.weight(1f))
         }
     )
 }

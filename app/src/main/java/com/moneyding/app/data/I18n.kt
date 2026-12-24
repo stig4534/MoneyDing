@@ -91,4 +91,41 @@ object L10n {
         "CSV导入", "Import" -> trLang(lang, "Import", "表格导入", "Import")
         else -> source
     }
+
+    val MEAL_TAGS = listOf("Breakfast", "Lunch", "Dinner", "Supper")
+
+    /** Maps local hour to canonical meal tag: 05-10 Breakfast, 11-15 Lunch, 16-20 Dinner, 21-04 Supper. */
+    fun mealTagForTimestamp(timestampMs: Long, zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val hour = java.time.Instant.ofEpochMilli(timestampMs).atZone(zoneId).hour
+        return when (hour) {
+            in 5..10 -> "Breakfast"
+            in 11..15 -> "Lunch"
+            in 16..20 -> "Dinner"
+            else -> "Supper"
+        }
+    }
+
+    fun mealTagLabel(tag: String, lang: AppLanguage): String = when (tag) {
+        "Breakfast" -> trLang(lang, "Breakfast", "早餐", "Sarapan")
+        "Lunch" -> trLang(lang, "Lunch", "午餐", "Tengah hari")
+        "Dinner" -> trLang(lang, "Dinner", "晚餐", "Makan malam")
+        "Supper" -> trLang(lang, "Supper", "宵夜", "Lewat malam")
+        else -> tag
+    }
+
+    fun mealTagEmoji(tag: String): String = when (tag) {
+        "Breakfast" -> "🍳"
+        "Lunch" -> "🍱"
+        "Dinner" -> "🍜"
+        "Supper" -> "🌙"
+        else -> "🍽️"
+    }
+
+    /** Localizes canonical meal tags inside a transaction note while preserving custom text. */
+    fun localizedMealNote(note: String, lang: AppLanguage): String {
+        if (note.isBlank()) return note
+        return note.split(" · ").joinToString(" · ") { part ->
+            if (part in MEAL_TAGS) mealTagLabel(part, lang) else part
+        }
+    }
 }

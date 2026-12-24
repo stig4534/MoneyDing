@@ -392,5 +392,22 @@ class BankNotificationParserTest {
         assertEquals(440L, tx.amountCents)
         assertEquals("TNG Payment", tx.merchant)
     }
+
+    @Test
+    fun mapsLocalTimeToMealPeriodTags() {
+        val zone = java.time.ZoneId.of("Asia/Kuala_Lumpur")
+        fun ms(h: Int, m: Int): Long =
+            java.time.LocalDateTime.of(2026, 12, 24, h, m).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals("Breakfast", com.moneyding.app.data.L10n.mealTagForTimestamp(ms(7, 30), zone))
+        assertEquals("Lunch", com.moneyding.app.data.L10n.mealTagForTimestamp(ms(12, 30), zone))
+        assertEquals("Dinner", com.moneyding.app.data.L10n.mealTagForTimestamp(ms(19, 0), zone))
+        assertEquals("Supper", com.moneyding.app.data.L10n.mealTagForTimestamp(ms(23, 30), zone))
+        assertEquals("Supper", com.moneyding.app.data.L10n.mealTagForTimestamp(ms(1, 15), zone))
+        assertEquals(
+            "晚餐 · kopitiam",
+            com.moneyding.app.data.L10n.localizedMealNote("Dinner · kopitiam", com.moneyding.app.data.AppLanguage.ZH)
+        )
+    }
 }
 

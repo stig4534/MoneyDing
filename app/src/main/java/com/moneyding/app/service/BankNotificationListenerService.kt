@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.moneyding.app.MoneyDingApp
 import com.moneyding.app.data.Categories
+import com.moneyding.app.data.L10n
 import com.moneyding.app.data.MonitoredSources
 import com.moneyding.app.data.Transaction
 import com.moneyding.app.data.TransactionType
@@ -192,10 +193,11 @@ class BankNotificationListenerService : NotificationListenerService() {
 
                 val finalType = if (matchedPair != null) TransactionType.TRANSFER else parsed.type
                 val finalCategoryId = if (matchedPair != null) Categories.TRANSFER.id else parsed.categoryId
-                val finalNote = if (matchedPair != null) {
-                    TransferPairingHelper.appendPairNote(parsed.note, matchedPair.sourceApp)
-                } else {
-                    parsed.note
+                val finalNote = when {
+                    matchedPair != null -> TransferPairingHelper.appendPairNote(parsed.note, matchedPair.sourceApp)
+                    parsed.note.isBlank() && finalCategoryId == Categories.FOOD.id && finalType == TransactionType.EXPENSE ->
+                        L10n.mealTagForTimestamp(eventTime)
+                    else -> parsed.note
                 }
 
                 if (matchedPair != null && (matchedPair.type != TransactionType.TRANSFER || matchedPair.categoryId != Categories.TRANSFER.id)) {
