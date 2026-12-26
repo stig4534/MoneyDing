@@ -38,11 +38,11 @@ class BankNotificationListenerService : NotificationListenerService() {
         )
         runCatching {
             val active = activeNotifications.orEmpty()
+                .filterNotNull()
+                .sortedBy { it.postTime }
             Log.d(TAG, "Scanning ${active.size} active notifications on connect")
             for (sbn in active) {
-                if (sbn != null) {
-                    processNotification(sbn, isBackfill = true)
-                }
+                processNotification(sbn, isBackfill = true)
             }
         }.onFailure { e ->
             Log.e(TAG, "Backfill scan failed", e)

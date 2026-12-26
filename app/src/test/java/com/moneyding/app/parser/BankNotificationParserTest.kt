@@ -466,6 +466,15 @@ class BankNotificationParserTest {
         assertEquals(TransactionType.INCOME, reasonTx.type)
         assertEquals("JANE TAN", reasonTx.merchant)
         assertEquals("dinner split", reasonTx.note)
+
+        val reloadPromo = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Reload eWallet, get 10% cashback!",
+            text = "Link your Mastercard credit card to your eWallet and top up min RM30 to enjoy this reward. Do it now!",
+            userRules = emptyList()
+        )
+        assertTrue(reloadPromo is ParseResult.Ignored)
     }
 }
 

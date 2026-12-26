@@ -36,7 +36,7 @@ object BankNotificationParser {
         "refer a friend", "invite friends", "earn up to", "get up to", "rebate up to",
         "welcome reward", "welcome bonus", "welcome gift", "fractional share", "worth of",
         "sign up", "sign-up", "open an account", "open account",
-        "apply now", "claim now", "claim your", "redeem now",
+        "apply now", "claim now", "claim your", "redeem now", "enjoy this reward", "do it now",
         "tap to claim", "tap to redeem", "tap to explore",
         "terms and conditions", "terms & conditions", "t&c apply", "t&cs apply", "% off",
         "promosi", "baucar", "tawaran", "pulangan tunai sehingga", "diskaun sehingga",
@@ -53,7 +53,9 @@ object BankNotificationParser {
         // "up to RM888"
         Regex("""(?i)\bup\s+to\s+(?:rm|myr)\s*[0-9]"""),
         // "deposit RM200* to get...", "spend RM50 and earn..."
-        Regex("""(?i)\b(?:deposit|spend|pay|reload|top[\s-]?up)\s+(?:rm|myr)\s*[0-9,.]+\*?\s+(?:and|or|to)\s+(?:get|earn|enjoy|win|receive|claim|redeem|unlock)\b"""),
+        Regex("""(?i)\b(?:deposit|spend|pay|reload|top[\s-]?up)\s+(?:min(?:imum)?\s+)?(?:rm|myr)\s*[0-9,.]+\*?\s+(?:and|or|to)\s+(?:get|earn|enjoy|win|receive|claim|redeem|unlock)\b"""),
+        // "get 10% cashback", "enjoy 5% rebate"
+        Regex("""(?i)\b(?:get|earn|enjoy)\s+[0-9]+(?:\.[0-9]+)?%\s*(?:cashback|rebate|off|discount)\b"""),
         // "when you spend/pay ..."
         Regex("""(?i)\bwhen\s+you\s+(?:spend|pay|reload|top[\s-]?up|deposit|use|shop)\b"""),
         // "RM10 off", "MYR 20.00 off"
