@@ -30,6 +30,21 @@ class SummaryReportWorker(
         val now = LocalDateTime.now()
         val today = now.toLocalDate()
 
+        // 0. Self-heal listener binding if OEM (e.g. HyperOS) silently unbound it while enabled
+        runCatching {
+            val cn = android.content.ComponentName(
+                applicationContext,
+                com.moneyding.app.service.BankNotificationListenerService::class.java
+            )
+            val flat = android.provider.Settings.Secure.getString(
+                applicationContext.contentResolver,
+                "enabled_notification_listeners"
+            ).orEmpty()
+            if (flat.contains(cn.flattenToString()) || flat.contains(applicationContext.packageName)) {
+                android.service.notification.NotificationListenerService.requestRebind(cn)
+            }
+        }
+
         // 1. 每周消费报告（默认每周日 20:00 后触发一次）
         if (settings.weeklyReportEnabled) {
             val targetDow = settings.weeklyReportDayOfWeek

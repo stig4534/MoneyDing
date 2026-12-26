@@ -104,8 +104,21 @@ object BankNotificationParser {
         """(?i)(?:^|[\s(])(USD|SGD|EUR|GBP|JPY|THB|IDR|CNY|RMB|AUD|HKD|TWD|KRW|PHP|VND|INR)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)"""
     )
 
+    // "RM 44.00 received from JANE TAN for <custom reason>."
+    private val receivedFromWithReasonRegex = Regex(
+        """(?i)(?:RM|MYR)\s*[0-9,.]+\s+received\s+from\s+(.+?)\s+for\s+([^.!?\n]+)"""
+    )
+    // "NAME has transferred RM 500.00 to you."
+    private val transferredToYouRegex = Regex(
+        """(?i)^(.+?)\s+has\s+transferred\s+(?:RM|MYR)\s*[0-9,.]+\s+to\s+you\b"""
+    )
+
     // 常见商户提取正则（按优先级尝试）
     private val merchantPatterns = listOf(
+        // "NAME has transferred RM 500.00 to you."
+        transferredToYouRegex,
+        // "RM 44.00 received from NAME for Reason."
+        receivedFromWithReasonRegex,
         // "paid RM 15.50 to ZUS COFFEE via DuitNow."
         Regex("""(?i)(?:paid|payment|transferred|sent)\s+(?:of\s+)?(?:RM|MYR)\s*[0-9,.]+\s+(?:to|at|for)\s+([^.!?\n]+)"""),
         // "RM 15.50 was spent at 99 SPEEDMART on 12 Dec"
@@ -303,6 +316,12 @@ object BankNotificationParser {
         }
 
         // 4. Determine transaction type (transfer/self/reload vs income vs expense)
+        val isTransferredToYou = transferredToYouRegex.containsMatchIn(text.trim()) ||
+            (lower.contains("has transferred") && lower.contains("to you"))
+        val effectiveIncome = isIncomeText || isTransferredToYou
+        val effectiveExpense = isExpenseText && !isTransferredToYou
+        val reasonFromReceived = receivedFromWithReasonRegex.find(text)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+
         val merchant = extractMerchant(title, text, sourceName)
         val merchantLower = merchant.lowercase(Locale.ROOT)
         val isEwalletReloadFromBank =
@@ -311,8 +330,8 @@ object BankNotificationParser {
 
         val type = when {
             isTransferText || isEwalletReloadFromBank || isSelfTransfer -> TransactionType.TRANSFER
-            isIncomeText && !isExpenseText -> TransactionType.INCOME
-            isExpenseText -> TransactionType.EXPENSE
+            effectiveIncome && !effectiveExpense -> TransactionType.INCOME
+            effectiveExpense -> TransactionType.EXPENSE
             else -> return ParseResult.Ignored("No transaction keyword")
         }
 
@@ -327,6 +346,7 @@ object BankNotificationParser {
             isSelfTransfer -> "Self transfer"
             lower.contains("for fund transfer") -> "Fund Transfer"
             lower.contains("go+") || lower.contains("goplus") -> "GO+"
+            reasonFromReceived.isNotBlank() -> reasonFromReceived.trim(' ', '.', '。', '!', '！')
             else -> ""
         }
         val dedupKey = "${packageName}|${amountCents}|${merchantLower.take(24)}|${type.name}"
@@ -384,7 +404,7 @@ object BankNotificationParser {
     }
 
     private val invalidMerchantWords = setOf(
-        "your", "my", "our", "the", "a", "an", "this", "that",
+        "you", "your", "my", "our", "the", "a", "an", "this", "that",
         "wallet", "ewallet", "e-wallet", "tng ewallet", "account", "card"
     )
 

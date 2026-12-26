@@ -423,5 +423,49 @@ class BankNotificationParserTest {
         assertEquals("Dinner", com.moneyding.app.data.L10n.inferMealTag(txAt(19, 15, "TI HOCK HAN", ""), zone))
         assertEquals("Supper", com.moneyding.app.data.L10n.inferMealTag(txAt(23, 10, "Mamak", ""), zone))
     }
+
+    @Test
+    fun parsesTransferredToYouAndCustomReceivedReason() {
+        val selfIn = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "You’ve received money!",
+            text = "ALEX LIM has transferred RM 500.00 to you. Tap here to check the transaction details.",
+            userRules = emptyList(),
+            ownerName = "ALEX LIM"
+        )
+        assertTrue(selfIn is ParseResult.Success)
+        val selfTx = (selfIn as ParseResult.Success).tx
+        assertEquals(50000L, selfTx.amountCents)
+        assertEquals(TransactionType.TRANSFER, selfTx.type)
+        assertEquals("ALEX LIM", selfTx.merchant)
+        assertEquals("Self transfer", selfTx.note)
+
+        val friendIn = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "You’ve received money!",
+            text = "JANE TAN has transferred RM 25.00 to you. Tap here to check the transaction details.",
+            userRules = emptyList()
+        )
+        assertTrue(friendIn is ParseResult.Success)
+        val friendTx = (friendIn as ParseResult.Success).tx
+        assertEquals(TransactionType.INCOME, friendTx.type)
+        assertEquals("JANE TAN", friendTx.merchant)
+
+        val withReason = BankNotificationParser.parse(
+            packageName = "my.com.tngdigital.ewallet",
+            sourceName = "TNG",
+            title = "Ka-ching! Incoming Money.",
+            text = "RM 44.00 received from JANE TAN for dinner split!.",
+            userRules = emptyList()
+        )
+        assertTrue(withReason is ParseResult.Success)
+        val reasonTx = (withReason as ParseResult.Success).tx
+        assertEquals(4400L, reasonTx.amountCents)
+        assertEquals(TransactionType.INCOME, reasonTx.type)
+        assertEquals("JANE TAN", reasonTx.merchant)
+        assertEquals("dinner split", reasonTx.note)
+    }
 }
 
