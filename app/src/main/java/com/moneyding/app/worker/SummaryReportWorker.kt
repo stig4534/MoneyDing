@@ -30,20 +30,8 @@ class SummaryReportWorker(
         val now = LocalDateTime.now()
         val today = now.toLocalDate()
 
-        // 0. Self-heal listener binding if OEM (e.g. HyperOS) silently unbound it while enabled
-        runCatching {
-            val cn = android.content.ComponentName(
-                applicationContext,
-                com.moneyding.app.service.BankNotificationListenerService::class.java
-            )
-            val flat = android.provider.Settings.Secure.getString(
-                applicationContext.contentResolver,
-                "enabled_notification_listeners"
-            ).orEmpty()
-            if (flat.contains(cn.flattenToString()) || flat.contains(applicationContext.packageName)) {
-                android.service.notification.NotificationListenerService.requestRebind(cn)
-            }
-        }
+        // 0. Self-heal listener binding (component toggle + requestRebind) if OEM silently unbound it
+        com.moneyding.app.util.AutoStartHelper.ensureListenerBound(applicationContext, forceToggle = false)
 
         // 1. 每周消费报告（默认每周日 20:00 后触发一次）
         if (settings.weeklyReportEnabled) {
@@ -122,11 +110,11 @@ object ReportScheduler {
     private const val WORK_NAME = "moneyding_periodic_report_check"
 
     fun schedule(context: Context) {
-        val request = PeriodicWorkRequestBuilder<SummaryReportWorker>(1, TimeUnit.HOURS)
+        val request = PeriodicWorkRequestBuilder<SummaryReportWorker>(15, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
     }

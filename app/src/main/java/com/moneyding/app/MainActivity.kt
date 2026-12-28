@@ -207,13 +207,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         permissionRefreshTick.intValue += 1
-        if (isNotificationListenerEnabled()) {
-            runCatching {
-                NotificationListenerService.requestRebind(
-                    ComponentName(this, BankNotificationListenerService::class.java)
-                )
-            }
-        }
+        AutoStartHelper.ensureListenerBound(this, forceToggle = false)
         LedgerWidgetProvider.refreshAll(this)
     }
 

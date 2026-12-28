@@ -361,6 +361,30 @@ fun SettingsScreen(
             SurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(tr("Permissions & Tools", "工具与权限", "Kebenaran & Alat"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    val isListenerBound = com.moneyding.app.service.BankNotificationListenerService.isBound
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isListenerBound) {
+                                tr("Listener: Online", "监听状态：在线", "Status: Aktif")
+                            } else {
+                                tr("Listener: Offline (tap Reconnect)", "监听状态：未连接（点右侧重连）", "Status: Terputus")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isListenerBound) semantic.positive else semantic.warning,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            com.moneyding.app.util.AutoStartHelper.ensureListenerBound(ctx, forceToggle = true)
+                        }) {
+                            Text(tr("Reconnect", "重连", "Sambung"), fontSize = 12.sp)
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryBtn(tr("Notif Access", "通知权限", "Akses Notis"), onOpenListenerSettings, Modifier.weight(1f))
                         SecondaryBtn(tr("Autostart", "自启动管理", "Auto-mula"), onOpenAutoStartSettings, Modifier.weight(1f))
@@ -390,7 +414,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = tr("MoneyDing v1.2.8 · Offline", "MoneyDing v1.2.8 · 纯本地离线", "MoneyDing v1.2.8 · Luar talian"),
+                text = tr("MoneyDing v1.2.9 · Offline", "MoneyDing v1.2.9 · 纯本地离线", "MoneyDing v1.2.9 · Luar talian"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

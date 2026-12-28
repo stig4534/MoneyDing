@@ -98,6 +98,38 @@ object AutoStartHelper {
         runCatching { context.startActivity(intent) }
     }
 
+    fun isNotificationListenerEnabled(context: Context): Boolean {
+        val cn = ComponentName(context, com.moneyding.app.service.BankNotificationListenerService::class.java)
+        val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
+        return flat.contains(cn.flattenToString()) || flat.contains(context.packageName)
+    }
+
+    /**
+     * Force-rebinds the NotificationListenerService when OEMs (e.g. HyperOS/MIUI) silently leave it
+     * in enabled-but-unbound state (hasBound=false), where requestRebind() alone is ignored.
+     */
+    fun ensureListenerBound(context: Context, forceToggle: Boolean = false) {
+        if (!isNotificationListenerEnabled(context)) return
+        val cn = ComponentName(context, com.moneyding.app.service.BankNotificationListenerService::class.java)
+        val shouldToggle = forceToggle || !com.moneyding.app.service.BankNotificationListenerService.isBound
+        runCatching {
+            if (shouldToggle) {
+                val pm = context.packageManager
+                pm.setComponentEnabledSetting(
+                    cn,
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    android.content.pm.PackageManager.DONT_KILL_APP
+                )
+                pm.setComponentEnabledSetting(
+                    cn,
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    android.content.pm.PackageManager.DONT_KILL_APP
+                )
+            }
+            android.service.notification.NotificationListenerService.requestRebind(cn)
+        }
+    }
+
     fun openNotificationListenerSettings(context: Context) {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

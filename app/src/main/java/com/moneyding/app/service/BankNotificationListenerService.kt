@@ -21,6 +21,9 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "MoneyDingNLS"
+        @Volatile
+        var isBound: Boolean = false
+            private set
         private val allKnownPackages: Set<String> by lazy {
             MonitoredSources.all.flatMap { it.packageNames }.toSet()
         }
@@ -28,6 +31,7 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        isBound = true
         val app = applicationContext as? MoneyDingApp ?: return
         Log.d(TAG, "onListenerConnected")
         app.database.logNotification(
@@ -57,10 +61,16 @@ class BankNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        isBound = false
         Log.w(TAG, "onListenerDisconnected — requesting rebind")
         runCatching {
             requestRebind(ComponentName(this, BankNotificationListenerService::class.java))
         }
+    }
+
+    override fun onDestroy() {
+        isBound = false
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
