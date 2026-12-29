@@ -41,13 +41,20 @@ object MonitoredSources {
         packageNames = listOf("my.com.gxbank.app", "com.grabtaxi.passenger"),
         defaultEnabled = false
     )
+    val GOOGLE_WALLET = MonitoredSource(
+        id = "google_wallet",
+        name = "Google Wallet",
+        packageNames = listOf("com.google.android.apps.walletnfcrel"),
+        defaultEnabled = true
+    )
 
-    val all = listOf(TNG, MAYBANK, CIMB, PBB, GXBANK)
+    val all = listOf(TNG, MAYBANK, GOOGLE_WALLET, CIMB, PBB, GXBANK)
 
     fun sourceNameForPackage(pkg: String): String {
         return when {
             TNG.packageNames.contains(pkg) -> "TNG"
             MAYBANK.packageNames.contains(pkg) -> "Maybank"
+            GOOGLE_WALLET.packageNames.contains(pkg) -> "Google Wallet"
             CIMB.packageNames.contains(pkg) -> "CIMB"
             PBB.packageNames.contains(pkg) -> "Public Bank"
             pkg == "my.com.gxbank.app" -> "GXBank"

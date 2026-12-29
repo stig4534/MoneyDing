@@ -476,5 +476,42 @@ class BankNotificationParserTest {
         )
         assertTrue(reloadPromo is ParseResult.Ignored)
     }
+
+    @Test
+    fun parsesGoogleWalletTapAndPayNotificationWithNbsp() {
+        val fuel = BankNotificationParser.parse(
+            packageName = "com.google.android.apps.walletnfcrel",
+            sourceName = "Google Wallet",
+            title = "PETRON EXAMPLE STATION",
+            text = "MYR\u00A050.00 with Maybank Visa Platinum Debit ••9876",
+            userRules = emptyList()
+        )
+        assertTrue(fuel is ParseResult.Success)
+        val tx = (fuel as ParseResult.Success).tx
+        assertEquals(5000L, tx.amountCents)
+        assertEquals(TransactionType.EXPENSE, tx.type)
+        assertEquals(Categories.TRANSPORT.id, tx.categoryId)
+        assertEquals("PETRON EXAMPLE STATION", tx.merchant)
+        assertEquals("Maybank Visa Platinum Debit ••9876", tx.note)
+
+        val fx = BankNotificationParser.parse(
+            packageName = "com.google.android.apps.walletnfcrel",
+            sourceName = "Google Wallet",
+            title = "CHALLENGE STORE SG",
+            text = "SGD\u00A018.50 with Maybank Visa ••1234",
+            userRules = emptyList()
+        )
+        assertTrue(fx is ParseResult.NeedsReview)
+        assertEquals("SGD", (fx as ParseResult.NeedsReview).item.currency)
+
+        val nonTx = BankNotificationParser.parse(
+            packageName = "com.google.android.apps.walletnfcrel",
+            sourceName = "Google Wallet",
+            title = "Google Wallet",
+            text = "Your boarding pass is ready to view.",
+            userRules = emptyList()
+        )
+        assertTrue(nonTx is ParseResult.Ignored)
+    }
 }
 

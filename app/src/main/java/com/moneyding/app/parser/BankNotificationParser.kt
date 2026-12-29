@@ -114,6 +114,10 @@ object BankNotificationParser {
     private val transferredToYouRegex = Regex(
         """(?i)^(.+?)\s+has\s+transferred\s+(?:RM|MYR)\s*[0-9,.]+\s+to\s+you\b"""
     )
+    // Google Wallet tap-to-pay: title = merchant, body = "MYR 50.00 with Maybank Visa Platinum Debit ••1457"
+    private val walletWithCardRegex = Regex(
+        """(?i)^(?:RM|MYR|[A-Z]{3})\s*[0-9,.]+\s+with\s+(.+)$"""
+    )
 
     // 常见商户提取正则（按优先级尝试）
     private val merchantPatterns = listOf(
@@ -223,10 +227,15 @@ object BankNotificationParser {
         userRules: List<MerchantRule>,
         ownerName: String = ""
     ): ParseResult {
-        val combined = listOf(title.trim(), text.trim()).filter { it.isNotEmpty() }.joinToString(" - ")
+        val normTitle = title.replace(Regex("""[\u00A0\u2007\u202F]"""), " ").trim()
+        val normText = text.replace(Regex("""[\u00A0\u2007\u202F]"""), " ").trim()
+        val combined = listOf(normTitle, normText).filter { it.isNotEmpty() }.joinToString(" - ")
         if (combined.isBlank()) return ParseResult.Ignored("Empty notification")
 
         val lower = combined.lowercase(Locale.ROOT)
+        val isGoogleWallet = packageName == "com.google.android.apps.walletnfcrel"
+        val walletCardMatch = if (isGoogleWallet) walletWithCardRegex.find(normText) else null
+        val walletCardNote = walletCardMatch?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
         // 1. Filter OTP / TAC / promo / bill-due alerts
         for (kw in ignoreKeywords) {
@@ -242,7 +251,7 @@ object BankNotificationParser {
 
         val isTransferText = transferKeywords.any { lower.contains(it) }
         val isIncomeText = incomeKeywords.any { lower.contains(it) }
-        val isExpenseText = expenseKeywords.any { lower.contains(it) }
+        val isExpenseText = expenseKeywords.any { lower.contains(it) } || walletCardMatch != null
         val hasTxKeyword = isTransferText || isIncomeText || isExpenseText
 
         // 2. Extract RM/MYR amount, or check for foreign currency alerts
@@ -255,7 +264,7 @@ object BankNotificationParser {
             if (fxMatch != null && hasTxKeyword) {
                 val currency = fxMatch.groupValues[1].uppercase(Locale.ROOT)
                 val rawAmt = fxMatch.groupValues[2]
-                val merchant = extractMerchant(title, text, sourceName)
+                val merchant = extractMerchant(normTitle, normText, sourceName)
                 val suggestedType = when {
                     isTransferText -> TransactionType.TRANSFER
                     isIncomeText && !isExpenseText -> TransactionType.INCOME
@@ -271,8 +280,8 @@ object BankNotificationParser {
                         timestamp = System.currentTimeMillis(),
                         packageName = packageName,
                         sourceApp = sourceName,
-                        title = title.trim(),
-                        body = text.trim(),
+                        title = normTitle,
+                        body = normText,
                         currency = currency,
                         amountCents = 0L,
                         rawAmount = "$currency $rawAmt",
@@ -297,15 +306,15 @@ object BankNotificationParser {
             if (balanceOnlyKeywords.any { lower.contains(it) }) {
                 return ParseResult.Ignored("Balance alert")
             }
-            val merchant = extractMerchant(title, text, sourceName)
+            val merchant = extractMerchant(normTitle, normText, sourceName)
             val suggestedCat = classifyExpense(merchant, combined, userRules)
             return ParseResult.NeedsReview(
                 PendingReviewItem(
                     timestamp = System.currentTimeMillis(),
                     packageName = packageName,
                     sourceApp = sourceName,
-                    title = title.trim(),
-                    body = text.trim(),
+                    title = normTitle,
+                    body = normText,
                     currency = "MYR",
                     amountCents = amountCents,
                     rawAmount = "RM $rawNum",
@@ -318,16 +327,21 @@ object BankNotificationParser {
         }
 
         // 4. Determine transaction type (transfer/self/reload vs income vs expense)
-        val isTransferredToYou = transferredToYouRegex.containsMatchIn(text.trim()) ||
+        val isTransferredToYou = transferredToYouRegex.containsMatchIn(normText) ||
             (lower.contains("has transferred") && lower.contains("to you"))
         val effectiveIncome = isIncomeText || isTransferredToYou
         val effectiveExpense = isExpenseText && !isTransferredToYou
-        val reasonFromReceived = receivedFromWithReasonRegex.find(text)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+        val reasonFromReceived = receivedFromWithReasonRegex.find(normText)?.groupValues?.getOrNull(2)?.trim().orEmpty()
 
-        val merchant = extractMerchant(title, text, sourceName)
+        val merchant = if (walletCardMatch != null && normTitle.length >= 2) {
+            cleanMerchantName(normTitle)
+        } else {
+            extractMerchant(normTitle, normText, sourceName)
+        }
         val merchantLower = merchant.lowercase(Locale.ROOT)
         val isEwalletReloadFromBank =
-            sourceName != "TNG" && ewalletReloadMerchants.any { merchantLower.contains(it) || lower.contains(it) }
+            sourceName != "TNG" && sourceName != "Google Wallet" &&
+                ewalletReloadMerchants.any { merchantLower.contains(it) || lower.contains(it) }
         val isSelfTransfer = matchesOwnerName(merchant, ownerName)
 
         val type = when {
@@ -345,6 +359,7 @@ object BankNotificationParser {
         }
 
         val txNote = when {
+            walletCardNote.isNotBlank() -> walletCardNote
             isSelfTransfer -> "Self transfer"
             lower.contains("for fund transfer") -> "Fund Transfer"
             lower.contains("go+") || lower.contains("goplus") -> "GO+"
